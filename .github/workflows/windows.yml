@@ -27,8 +27,16 @@ jobs:
           dotnet-version: '10.0.x'
       - run: node --test
       - run: ./windows/build.ps1
-      - run: ./windows/test.ps1
-        timeout-minutes: 8
+      - run: ./windows/test.ps1 -Stage Install
+        timeout-minutes: 4
+      - run: ./windows/test.ps1 -Stage Window
+        timeout-minutes: 4
+      - run: ./windows/test.ps1 -Stage Uninstall
+        timeout-minutes: 4
+      - run: ./windows/test.ps1 -Stage Review
+        timeout-minutes: 4
+      - run: ./windows/test.ps1 -Stage Cli
+        timeout-minutes: 4
       - name: Attest tested Windows packages
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:

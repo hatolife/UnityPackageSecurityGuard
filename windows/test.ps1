@@ -1,13 +1,15 @@
+# Each stage is a separate CI step so a stalled stage can be identified.
+param([Parameter(Mandatory)][ValidateSet('Install','Window','Uninstall','Review','Cli')][string]$Stage)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 $name = 'UnityPackageSecurityGuard'
 $folder = Join-Path $env:LOCALAPPDATA "Programs\$name"
 $exe = "$folder\$name.exe"
 $service = 'HKCU:\Software\Classes\Hatolife.UPSG.Package'
-foreach ($kind in 'Portable','Installer') {
+if ($Stage -eq 'Install') { foreach ($kind in 'Portable','Installer') {
     Expand-Archive "dist/$name-$kind-x64.zip" "$env:RUNNER_TEMP/$kind"
     if (!(Test-Path "$env:RUNNER_TEMP/$kind/licenses.txt")) { throw 'Missing license' }
-}
+} }
 $portable = "$env:RUNNER_TEMP\Portable\$name.exe"
 $msi = "$env:RUNNER_TEMP\Installer\$name.msi"
 function Run-Msi([string]$operation, [string]$options = '') {
@@ -25,6 +27,7 @@ function Run-Msi([string]$operation, [string]$options = '') {
         throw "MSI failed $($process.ExitCode)"
     }
 }
+if ($Stage -eq 'Install') {
 Run-Msi '/i'
 if (!(Test-Path $exe) -or (Test-Path $service)) { throw 'Default install failed' }
 if ((Get-FileHash $exe).Hash -ne (Get-FileHash $portable).Hash) { throw 'Package mismatch' }
@@ -33,9 +36,12 @@ Run-Msi '/i' 'ADDLOCAL=Core,OpenWith'
 $command = (Get-Item "$service\shell\open\command").GetValue('')
 if ($command -ne "`"$exe`" `"%1`"") { throw "Wrong command $command" }
 Write-Host 'Installer OFF and ON verified'
+}
 $sample = Join-Path $env:RUNNER_TEMP '試験 1.unitypackage'
-python windows/sample.py $sample
-if ($LASTEXITCODE) { throw 'Fixture failed' }
+if (!(Test-Path $sample)) {
+    python windows/sample.py $sample
+    if ($LASTEXITCODE) { throw 'Fixture failed' }
+}
 function Test-Window([string]$arguments, [string]$title) {
     $params = @{FilePath=$exe; PassThru=$true}
     if ($arguments) { $params.ArgumentList = $arguments }
@@ -58,14 +64,17 @@ function Test-Window([string]$arguments, [string]$title) {
         }
     }
 }
-Test-Window '' '簡易検査'
-Test-Window "`"$sample`"" '注意 (1)'
+if ($Stage -eq 'Window') {
+    Test-Window '' '簡易検査'
+    Test-Window "`"$sample`"" '注意 (1)'
+    $exe = $portable
+    Test-Window '' '簡易検査'
+}
+if ($Stage -eq 'Uninstall') {
 Run-Msi '/x'
 if ((Test-Path $exe) -or (Test-Path "$service\shell\open\command")) { throw 'Uninstall failed' }
 Write-Host 'Uninstall verified'
-
-$exe = $portable
-Test-Window '' '簡易検査'
+}
 
 function Check-Review([string]$kind, [byte[]]$data, [string]$expected) {
     $info = [Diagnostics.ProcessStartInfo]::new($portable)
@@ -84,6 +93,7 @@ function Check-Review([string]$kind, [byte[]]$data, [string]$expected) {
     }
     Write-Host $report.reason
 }
+if ($Stage -eq 'Review') {
 Check-Review cs ([Text.Encoding]::UTF8.GetBytes('class Example { void Run(){ } }')) 'Roslyn'
 Check-Review pe ([IO.File]::ReadAllBytes((Resolve-Path 'windows/bin/Release/net10.0-windows/win-x64/UnityPackageSecurityGuard.dll'))) '.NET'
 Check-Review pe ([IO.File]::ReadAllBytes("$env:SystemRoot/System32/where.exe")) 'PE'
@@ -92,8 +102,10 @@ $env:UPSG_REVIEW = ConvertTo-Json @($portable) -Compress
 $env:UPSG_DLL = (Resolve-Path 'windows/bin/Release/net10.0-windows/win-x64/UnityPackageSecurityGuard.dll').Path
 node --test windows/review.test.js
 if ($LASTEXITCODE) { throw 'Analyzer regression failed' }
-Write-Host 'Integrated CLI'
+}
+if ($Stage -eq 'Cli') {
 $report = node prototype/cli.js --windows $portable $sample | ConvertFrom-Json
 if ($LASTEXITCODE -or $report.inspection.detailed -ne 1 -or $report.verdict -ne '注意') {
     throw 'Integrated CLI review failed'
+}
 }
