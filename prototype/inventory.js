@@ -354,6 +354,9 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     const complete = assets.every(a => a.checked);
     const danger = assets.some(a => a.findings.some(f => f.severity === 'danger'));
     const flagged = assets.filter(a => a.findings.length).length;
+    // 内容を確認できなかっただけの所見と、懸念のある記述の所見を分ける。
+    const unchecked = new Set(['CS','BUILD','UNSUPPORTED','NO_TEXT','NO_META_TEXT','MISSING','LIMIT','SYNTAX']);
+    const concerns = assets.filter(a => a.findings.some(f => !unchecked.has(f.id))).length;
     const countRule = (...ids) => assets.filter(a => a.findings.some(f => ids.includes(f.id))).length;
     const scripts = countRule('CS');
     const coverage = {
@@ -366,12 +369,13 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       .map(([id, [confidence, condition, impact, limitation]]) => [id, {confidence, condition, impact, limitation}]));
     return {
       schema: 2, engine: 'portable-2' + (analyze ? '+windows-2' : ''), rules: 'rules-2', policy: 'data-1', database: null,
-      sha256, flagged, coverage, ruleInfo: details, assets,
+      sha256, flagged, concerns, coverage, ruleInfo: details, assets,
       inspection: {inputBytes:file.size, expandedBytes:expanded, tarEntries:count,
         detailed:assets.filter(a => a.analysis?.status === '部分解析').length,
         failed:assets.filter(a => a.analysis?.status === '失敗').length,
         skipped:assets.filter(a => a.analysis?.status === '未解析').length},
       verdict: danger ? '危険' : complete ? '問題未検出' : '注意', complete,
+      caution: danger || complete ? null : concerns ? 'concern' : 'unchecked',
       limitations: '問題未検出は対応するテキストとフォルダーのみです。実際の動作や外部依存は保証できません。'
     };
   } catch (error) {

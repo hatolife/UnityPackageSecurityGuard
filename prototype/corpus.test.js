@@ -8,6 +8,8 @@ for (const item of cases) test('期待結果 ' + item.name, async () => {
   const report = await inventory(new Blob([item.data()]));
   const ids = new Set(report.assets.flatMap(a => a.findings.map(f => f.id)));
   assert.equal(report.verdict, item.verdict);
+  // 普通の素材は「確認できない形式のみ」、懸念のある記述は別の注意として区別する。
+  if (item.verdict === '注意') assert.equal(report.caution, item.clean ? 'unchecked' : 'concern', item.name);
   for (const rule of item.expect) assert.ok(ids.has(rule), rule + ' がありません。' + [...ids]);
   if (item.clean) for (const rule of ids)
     assert.ok([...item.expect, ...(item.allow ?? [])].includes(rule), '余分な所見 ' + rule);

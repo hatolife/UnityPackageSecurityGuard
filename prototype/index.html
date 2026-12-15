@@ -41,6 +41,7 @@ progress{display:block;width:100%;height:4px;margin-top:12px;accent-color:var(--
 article{margin-top:12px}
 #verdict{border-radius:8px;padding:12px 14px;background:var(--soft)}
 .warn #verdict{background:var(--warn-bg)}
+.unchecked #verdict{background:var(--soft);border:1px solid var(--line)}
 h2{font-size:16px;line-height:1.5}
 .warn h2,li p{color:var(--warn)}
 #coverage{display:flex;flex-wrap:wrap;gap:4px 24px;margin:12px 0}
@@ -241,10 +242,13 @@ source.onchange = () => {
 function show(report) {
   result = report;
   const warn = report.flagged > 0;
+  const unchecked = report.caution === 'unchecked';
   panel.hidden = false;
-  panel.classList.toggle('warn', warn);
+  panel.classList.toggle('warn', warn && !unchecked);
+  panel.classList.toggle('unchecked', unchecked);
   panel.classList.toggle('danger', report.verdict === '危険');
-  get('h2').textContent = report.verdict + '　' + (warn ?
+  get('h2').textContent = report.verdict + '　' + (unchecked ? '内容を確認できない形式があります' :
+    report.caution === 'concern' ? '通信などの記述が ' + report.concerns + ' 件あります' : warn ?
     report.flagged + ' 件の確認が必要です' : '対象範囲の検査が終わりました');
   const coverage = report.coverage;
   get('#scripts').textContent = coverage.scripts ?
@@ -254,7 +258,10 @@ function show(report) {
   const rank = a => a.findings.some(f => f.severity === 'danger') ? 1000 : a.findings.length;
   ordered = [...report.assets].sort((a,b) => rank(b) - rank(a));
   const critical = ordered[0].findings.find(f => f.severity === 'danger');
-  get('#reason').textContent = critical ? critical.reason + ' 取り込まないでください。誤検知と思われる場合は、詳細の報告用メモを保存し、更新版で再検査してください。' : warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
+  const concern = ordered.flatMap(a => a.findings).find(f => !['CS','BUILD','UNSUPPORTED','NO_TEXT','NO_META_TEXT','MISSING','LIMIT','SYNTAX'].includes(f.id));
+  get('#reason').textContent = critical ? critical.reason + ' 取り込まないでください。誤検知と思われる場合は、詳細の報告用メモを保存し、更新版で再検査してください。' :
+    unchecked ? '通信や外部プログラムの起動などの記述は見つかりませんでした。スクリプトや画像など、本製品では中身を確かめきれない形式が含まれます。入手元が信頼できるか確認してください。' :
+    concern ? concern.reason + ' 詳細で対象を確認してください。' : warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
     '対応するテキストとフォルダーの検査で問題は見つかりませんでした。安全性を保証するものではありません。';
   get('#origin').hidden = report.verdict !== '注意';
   get('#limits').textContent = report.limitations;
