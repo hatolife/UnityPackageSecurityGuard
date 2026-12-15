@@ -10,6 +10,11 @@ jobs:
   package:
     runs-on: windows-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,6 +28,23 @@ jobs:
       - run: node --test
       - run: ./windows/build.ps1
       - run: ./windows/test.ps1
+      - name: Attest tested Windows packages
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/UnityPackageSecurityGuard.exe
+            dist/UnityPackageSecurityGuard.msi
+            dist/UnityPackageSecurityGuard-Portable-x64.zip
+            dist/UnityPackageSecurityGuard-Installer-x64.zip
+      - name: Verify build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @('dist/UnityPackageSecurityGuard.exe', 'dist/UnityPackageSecurityGuard.msi', 'dist/UnityPackageSecurityGuard-Portable-x64.zip', 'dist/UnityPackageSecurityGuard-Installer-x64.zip')
+          foreach ($file in $files) {
+              gh attestation verify $file --repo "$env:GITHUB_REPOSITORY" --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/windows.yml" --source-ref refs/heads/main --source-digest "$env:GITHUB_SHA" --deny-self-hosted-runners
+              if ($LASTEXITCODE) { throw "Attestation verification failed: $file" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

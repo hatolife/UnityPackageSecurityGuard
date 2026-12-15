@@ -17,7 +17,17 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 - **UnityPackageSecurityGuard-Portable-x64.zip** — 展開後、exeを直接起動します。
 - **UnityPackageSecurityGuard-Installer-x64.zip** — 展開後、MSIでユーザー別にインストールします。関連付けは初期OFFです。旧Setup.exe版は先にアンインストールしてください。
 
-.NET同梱、Microsoft Edge WebView2 Runtimeが必要です。試作版はコード署名されていません。検査画面の「ファイルを選択」またはドラッグ＆ドロップで開始します。
+.NET同梱、Microsoft Edge WebView2 Runtimeが必要です。Windowsのコード署名（Authenticode）は行っていません。検査画面の「ファイルを選択」またはドラッグ＆ドロップで開始します。
+
+### 配布元の確認（任意）
+
+対応ビルドのEXE・MSI・両ZIPはGitHub Actionsのビルド来歴証明で検証できます。GitHub CLIを用意し、配布ファイルのあるディレクトリで次を実行します（MSIやZIPも同様）。
+
+```sh
+gh attestation verify UnityPackageSecurityGuard.exe --repo hatolife/UnityPackageSecurityGuard --signer-workflow hatolife/UnityPackageSecurityGuard/.github/workflows/windows.yml --source-ref refs/heads/main --deny-self-hosted-runners
+```
+
+来歴証明はWindowsのデジタル署名やSmartScreenの警告解除とは異なります。
 
 ### ブラウザ版
 
