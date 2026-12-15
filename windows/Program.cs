@@ -8,6 +8,7 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.System);
         try
         {
             if (args.Length > 1)
@@ -42,7 +43,7 @@ internal sealed class GuardWindow : Form
         }
         Text = Product;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(1100, 820);
+        ClientSize = LogicalToDeviceUnits(new Size(760, 560));
         MinimumSize = new Size(420, 480);
         Controls.Add(view);
         Shown += Start;
