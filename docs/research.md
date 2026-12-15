@@ -99,3 +99,9 @@ SHAは以前の調査でGit trees APIが返した値であり、コミットSHA�
 - [ ] 技術選定とルール採否を確定し、要件・ロードマップを更新する。
 
 各ルールには上流URL、固定版、ファイル・行、ライセンス、再利用方法を記録する。上流のコードやテストデータを無条件に信用しない。公開ソースの存在は再配布の許諾を意味しない。
+
+## 6. 追加調査（2026-12-15）
+
+UnityPackage専用ツールだけでなく、汎用バイナリ解析技術を調査対象に加える。[ILSpy](https://github.com/icsharpcode/ILSpy)（MIT）は.NET逆コンパイルエンジンを提供し、[capa](https://github.com/mandiant/capa)と[capa-rules](https://github.com/mandiant/capa-rules)（Apache-2.0）は実行形式の操作能力の検出に利用できる。capaはパッキング等の制限を報告するため、それを検査完全性に反映する。詳細・追加候補・評価計画は[binary-analysis.md](binary-analysis.md)。ライセンス表示と公開仕様の確認段階であり、組み込み試験は未実施。
+
+一般利用者向けには、SmartScreenの危険と評判不明の区別、ブラウザ警告に関するユーザー研究を参考にする。既定表示を短い判定・推奨行動とし、理由・技術詳細を任意展開する。[user-experience.md](user-experience.md)に出典と受入条件を記録した。UnityPackage利用者への効果は未測定であり、試用で検証する。
