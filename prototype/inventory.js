@@ -7,23 +7,30 @@ async function inventory(file, progress = () => {}, cancel) {
   function review(item) {
     const findings = [];
     function note(id, reason) { findings.push({id, reason}); }
+    function locate(pattern, id, reason) {
+      const index = item.source.search(pattern);
+      if (index < 0) return;
+      const line = 1 + (item.source.slice(0, index).match(/\r\n|[\n\r\u2028\u2029]/g)?.length ?? 0);
+      findings.push({id, reason, line});
+    }
     const path = item.path.toLowerCase();
     if (/\.cs$/.test(path)) {
       note('CS', 'C# スクリプトが含まれます。動作は未確認です。');
       if (/\/editor\//.test(path)) note('EDITOR', 'Unityエディター向けの配置です。');
       if (item.source !== undefined) {
-        if (/\b(?:InitializeOnLoad(?:Method)?(?:Attribute)?|AssetPostprocessor)\b/.test(item.source))
-          note('HOOK', '読み込み時の処理に関連する記述があります。');
-        if (/\b(?:UnityWebRequest|HttpClient|WebClient)\b/.test(item.source))
-          note('NETWORK', '通信に関連する記述があります。');
-        if (/\bProcess\s*\.\s*Start\b/.test(item.source))
-          note('PROCESS', '外部プログラムの起動に関連する記述があります。');
-      } else note('NO_TEXT', '本文は未解析です。文字形式または容量が対象外です。');
+        locate(/\b(?:InitializeOnLoad(?:Method)?(?:Attribute)?|AssetPostprocessor)\b/,
+          'HOOK', '読み込み時の処理に関連する記述があります。');
+        locate(/\b(?:UnityWebRequest|HttpClient|WebClient)\b/,
+          'NETWORK', '通信に関連する記述があります。');
+        locate(/\bProcess\s*\.\s*Start\b/,
+          'PROCESS', '外部プログラムの起動に関連する記述があります。');
+      } else note('NO_TEXT', 'C#本文は未解析です。' + (item.skip ?? '本体がありません。'));
     }
     if (/\.(dll|exe|so|dylib|bundle|winmd)$/.test(path) || item.binary)
       note('BINARY', '実行形式の可能性があります。内部の処理は未解析です。');
     if (/\.(asmdef|asmref|rsp)$/.test(path))
       note('BUILD', 'コンパイルに関わる設定が含まれます。');
+    if (item.metaSkip) note('NO_META_TEXT', '管理情報は未解析です。' + item.metaSkip);
     if (item.plugin) note('PLUGIN', 'Unityのプラグイン設定があります。');
     if (!item.files['asset.meta']) note('META', 'Unityの管理情報が空か、見つかりません。');
     if (!Object.hasOwn(item.files, 'asset') && !item.folder)
@@ -122,11 +129,17 @@ async function inventory(file, progress = () => {}, cancel) {
           textBudget -= size;
           try { text = decoder.decode(bytes); } catch { /* Non-UTF-8 payload. */ }
         }
+        const skip = size > 256 * 1024 ? '1項目の上限（256 KiB）を超えています。' :
+          !capture ? '本文の合計上限（8 MiB）を超えます。' :
+          text === undefined || text.includes('\0') ? 'UTF-8テキストとして読めません。' : null;
+        if (skip) text = undefined;
         if (kind === 'asset') {
+          item.skip = skip;
           item.binary = (bytes[0] === 77 && bytes[1] === 90) ||
             (bytes[0] === 127 && bytes[1] === 69 && bytes[2] === 76 && bytes[3] === 70);
           item.source = text;
         } else {
+          item.metaSkip = skip;
           item.folder = /^folderAsset:[ \t]*yes[ \t]*$/m.test(text ?? '');
           item.plugin = /^PluginImporter:/m.test(text ?? '');
         }
@@ -139,8 +152,15 @@ async function inventory(file, progress = () => {}, cancel) {
     signal.throwIfAborted();
     const assets = Array.from(entries.values(), review);
     const flagged = assets.filter(a => a.findings.length).length;
+    const countRule = id => assets.filter(a => a.findings.some(f => f.id === id)).length;
+    const scripts = countRule('CS');
+    const coverage = {
+      scripts, scriptsRead: scripts - countRule('NO_TEXT'),
+      metadataSkipped: countRule('META') + countRule('NO_META_TEXT'),
+      binaryCandidates: countRule('BINARY')
+    };
     return {
-      schema: 1, rules: 'review-1', sha256, flagged, assets,
+      schema: 1, rules: 'review-2', sha256, flagged, coverage, assets,
       verdict: flagged ? '注意' : '未判定', complete: false,
       limitations: '簡易検査です。文字列はコメントにも一致します。実行経路・依存関係・バイナリ内部は未解析です。'
     };

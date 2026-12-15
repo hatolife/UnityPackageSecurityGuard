@@ -35,6 +35,18 @@ li p{margin:0;color:#764608}
 code{display:block;padding:12px 0}
 label{display:block;margin:14px 0 6px;font-weight:bold}
 footer{margin:18px 0}
+input:not([hidden]){padding:9px 12px;border:1px solid #799699;border-radius:8px;font:inherit;min-width:0;width:100%;box-sizing:border-box}
+#coverage{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+#coverage div{background:#eaf4f3;border-radius:10px;padding:12px 16px}
+dt{font-size:14px}dd{margin:0;font-weight:700;font-size:21px;color:#005954}
+#check{background:#f2f6f8;padding:14px;border-radius:10px;margin:14px 0}
+#check label{margin-top:0}
+#comparison{display:block;font-weight:bold}
+#filters{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0 8px}
+#filters label{flex:1 1 200px;margin:0}
+#filters select{width:100%}
+ol{padding-left:2em}
+:focus-visible{outline:3px solid #155abc;outline-offset:3px}
 </style>
 <nav><header><svg viewBox="0 0 26 30" aria-hidden="true"><path d="M13 2L24 6V14Q24 22 13 28Q2 22 2 14V6Z" fill="none" stroke="#9ce6da" stroke-width="2"/><path d="M8 11H18M8 16H15" stroke="white" stroke-width="2"/></svg>UnityPackageSecurityGuard<span>ローカル検査　/　試作版</span></header></nav>
 <main>
@@ -51,6 +63,11 @@ footer{margin:18px 0}
 <div class="row"><button id="cancel" hidden>中止</button><button id="retry" hidden>再検査</button></div>
 <article hidden>
 <h2></h2><p id="reason"></p>
+<dl id="coverage">
+<div><dt>C#本文を読めた件数</dt><dd id="scripts"></dd></div>
+<div><dt>管理情報なし・未解析</dt><dd id="metadata"></dd></div>
+<div><dt>実行形式の候補</dt><dd id="binary"></dd></div>
+</dl>
 <div id="origin" hidden>
 <label for="source">どこから入手しましたか？</label>
 <select id="source">
@@ -64,13 +81,29 @@ footer{margin:18px 0}
 <details>
 <summary>詳細情報とファイル一覧</summary>
 <p id="limits"></p>
+<div id="check">
+<label for="expected">配布元のSHA-256と照合（任意）</label>
+<input id="expected" autocomplete="off" spellcheck="false" placeholder="64桁の英数字を貼り付け">
+<output id="comparison" for="expected" aria-live="polite"></output>
 <code></code>
+</div>
 <div class="row">
 <button id="save">詳細を保存（JSON）</button>
 <button id="copy">詳細をコピー</button>
 <button id="memo">誤検知報告用メモを保存</button>
 </div>
 <small>詳細にはパスやハッシュが含まれます。報告用メモはルール番号と版のみで、自動送信しません。</small>
+<div id="filters">
+<label>パス・ルールを検索<input id="query" type="search" placeholder="例　Editor、通信"></label>
+<label>表示対象<select id="scope">
+<option value="all">すべて</option>
+<option value="flagged">注意のある項目</option>
+<option value="skipped">未解析・管理情報なし</option>
+<option value="scripts">C#スクリプト</option>
+<option value="binary">実行形式の候補</option>
+</select></label>
+</div>
+<div id="matches" role="status"></div>
 <ol></ol><button id="more">次の100件を表示</button>
 </details>
 </article>
@@ -83,7 +116,35 @@ const get = selector => document.querySelector(selector);
 const input = get('#file'), choose = get('#choose'), cancel = get('#cancel');
 const bar = get('progress'), statusLine = get('#status'), list = get('ol');
 const panel = get('article'), retry = get('#retry'), source = get('#source');
-let previous, result, rows, shown;
+const query = get('#query'), scope = get('#scope'), expected = get('#expected');
+let previous, result, ordered, rows, shown;
+
+expected.oninput = () => {
+  const hash = expected.value.trim().toLowerCase();
+  get('#comparison').textContent = !hash ? '' :
+    !/^[a-f0-9]{64}$/.test(hash) ? '0〜9とa〜fの64桁で入力してください。' :
+    hash === result.sha256 ? '一致しました。安全性を保証するものではありません。' :
+    '一致しません。取り込みを保留し、配布元とファイルの版を確認してください。';
+};
+
+function filterRows() {
+  const term = query.value.trim().normalize().toLowerCase();
+  const groups = {
+    skipped: ['NO_TEXT','NO_META_TEXT','META','BINARY','MISSING'],
+    scripts: ['CS'], binary: ['BINARY']
+  };
+  const group = groups[scope.value];
+  rows = ordered.filter(item => {
+    if (scope.value === 'flagged' && !item.findings.length) return false;
+    if (group && !item.findings.some(f => group.includes(f.id))) return false;
+    return !term || item.path.normalize().toLowerCase().includes(term) ||
+      item.findings.some(f => (f.id + ' ' + f.reason).toLowerCase().includes(term));
+  });
+  shown = 0;
+  list.replaceChildren();
+  more();
+}
+query.oninput = scope.onchange = filterRows;
 choose.onclick = () => input.click();
 input.onchange = () => { run(input.files[0]); input.value = ''; };
 retry.onclick = () => run(previous);
@@ -105,12 +166,15 @@ function more() {
       '本体なし' : item.files.asset.toLocaleString() + ' B');
     for (const finding of item.findings) {
       const line = document.createElement('p');
-      line.textContent = finding.reason + ' [' + finding.id + ']';
+      line.textContent = (finding.line ? finding.line + ' 行目　' : '') + finding.reason + ' [' + finding.id + ']';
       row.append(line);
     }
     list.append(row);
   }
-  shown += 100;
+  shown = Math.min(shown + 100, rows.length);
+  get('#matches').textContent = rows.length ?
+    rows.length + ' 件中 ' + shown + ' 件を表示（保存・コピーは全件）' :
+    '該当する項目はありません。検索条件を変更してください。';
   get('#more').hidden = shown >= rows.length;
 }
 get('#more').onclick = more;
@@ -126,14 +190,18 @@ function show(report) {
   panel.classList.toggle('warn', warn);
   get('h2').textContent = report.verdict + '　' + (warn ?
     report.flagged + ' 件の確認が必要です' : '安全性は判断できません');
-  rows = [...report.assets].sort((a,b) => b.findings.length - a.findings.length);
-  get('#reason').textContent = warn ? rows[0].findings[0].reason + ' 詳細で対象を確認してください。' :
+  const coverage = report.coverage;
+  get('#scripts').textContent = coverage.scripts ?
+    coverage.scriptsRead + ' / ' + coverage.scripts + ' 件' : '対象なし';
+  get('#metadata').textContent = coverage.metadataSkipped + ' 件';
+  get('#binary').textContent = coverage.binaryCandidates + ' 件';
+  ordered = [...report.assets].sort((a,b) => b.findings.length - a.findings.length);
+  get('#reason').textContent = warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
     '簡易検査の対象外の処理があります。取り込む前に配布元と内容を確認してください。';
   get('#origin').hidden = !warn;
   get('#limits').textContent = report.limitations;
   get('code').textContent = 'SHA-256  ' + report.sha256;
-  shown = 0;
-  more();
+  filterRows();
 }
 
 function save(name, text) {
@@ -187,7 +255,10 @@ function inspect(file) {
 async function run(file) {
   if (!file || choose.disabled) return;
   previous = file;
-  result = rows = null;
+  result = rows = ordered = null;
+  query.value = expected.value = '';
+  get('#comparison').textContent = '';
+  scope.value = 'all';
   choose.disabled = panel.hidden = retry.hidden = true;
   bar.hidden = cancel.hidden = false;
   bar.value = 0;

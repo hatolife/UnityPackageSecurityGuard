@@ -66,3 +66,28 @@ test('拡張子以外の形式情報も表示する', async () => {
   const result = await inventory(sample(path, ['asset','MZ'], ['asset.meta','test']));
   assert.equal(result.assets[0].findings[0].id, 'BINARY');
 });
+
+test('最初の一致行は1始まりで、CRLFを1行として扱う', async () => {
+  const result = await inventory(sample(['pathname','Assets/A.CS'],
+    ['asset','// 例\r\n\n// HttpClient\n// WebClient'], ['asset.meta','test']));
+  assert.deepEqual(result.coverage, {
+    scripts:1, scriptsRead:1, metadataSkipped:0, binaryCandidates:0
+  });
+  assert.equal(result.assets[0].findings.find(f => f.id === 'NETWORK').line, 3);
+});
+
+test('文字形式と容量による未解析を区別する', async () => {
+  const result = await inventory(sample(['pathname','Assets/A.cs'],
+    ['asset',Buffer.from([255])], ['asset.meta',' '.repeat(262145)]));
+  assert.equal(result.coverage.scriptsRead, 0);
+  assert.equal(result.coverage.metadataSkipped, 1);
+  const notes = result.assets[0].findings;
+  assert.match(notes.find(f => f.id === 'NO_TEXT').reason,/UTF-8/);
+  assert.match(notes.find(f => f.id === 'NO_META_TEXT').reason,/256 KiB/);
+});
+
+test('バイナリ候補は同一項目を重複集計しない', async () => {
+  const result = await inventory(sample(['pathname','Assets/Test.dll'],['asset','MZ']));
+  assert.equal(result.coverage.binaryCandidates, 1);
+  assert.equal(result.coverage.scripts, 0);
+});
