@@ -118,6 +118,12 @@ node prototype/measure.js --export $examples
 if ($LASTEXITCODE) { throw 'Corpus export failed' }
 $cases = Get-Content (Join-Path $examples 'expected.json') -Raw -Encoding utf8 | ConvertFrom-Json
 if (!$cases.Count) { throw 'Empty corpus' }
+# Validate the expected exit code first. A successful corpus run must end with exit code zero.
+$broken = Join-Path $examples '破損.unitypackage'
+[IO.File]::WriteAllBytes($broken, [byte[]](1,2,3))
+$bad = node prototype/cli.js --windows $portable $broken | ConvertFrom-Json
+if ($LASTEXITCODE -ne 1 -or $bad.complete -ne $false -or $bad.verdict -ne '未判定') { throw 'Invalid input was accepted' }
+Test-Window ('"' + $broken + '"') '未判定'
 $assets = $incomplete = $reviewed = 0
 foreach ($case in $cases) {
     $file = Join-Path $examples ($case.name + '.unitypackage')
@@ -146,9 +152,4 @@ foreach ($case in $cases) {
 }
 if (!$reviewed) { throw 'No integrated Windows analysis completed' }
 Write-Host "$($cases.Count) Windows GUI/CLI matches; incomplete: $incomplete/$assets, detailed: $reviewed"
-$broken = Join-Path $examples '破損.unitypackage'
-[IO.File]::WriteAllBytes($broken, [byte[]](1,2,3))
-$bad = node prototype/cli.js --windows $portable $broken | ConvertFrom-Json
-if (!$LASTEXITCODE -or $bad.complete -or $bad.verdict -ne '未判定') { throw 'Invalid input was accepted' }
-Test-Window ('"' + $broken + '"') '未判定'
 }
