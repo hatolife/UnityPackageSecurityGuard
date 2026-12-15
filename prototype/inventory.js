@@ -87,7 +87,7 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
   const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
   signal.throwIfAborted();
-  let textBudget = 8 * MiB;
+  let textBudget = 8 * MiB, peBudget = 24 * MiB;
   const entries = new Map();
   const paths = new Set();
   const assemblies = new Set();
@@ -168,7 +168,14 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
         const capture = size <= Math.min(256 * 1024, textBudget);
         const length = capture ? size : Math.min(size, 4096);
         const bytes = await read(length);
-        await read(size - length, false);
+        let image;
+        if (analyze && kind === 'asset' && bytes[0] === 77 && bytes[1] === 90 &&
+            size <= Math.min(8 * MiB, peBudget)) {
+          peBudget -= size;
+          image = new Uint8Array(size);
+          image.set(bytes);
+          image.set(await read(size - length), length);
+        } else await read(size - length, false);
         let text;
         if (capture) {
           textBudget -= size;
@@ -189,7 +196,7 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
             item.pe = offset >= 64 && offset + 24 <= bytes.length &&
               data.getUint32(offset, true) === 0x4550 && data.getUint16(offset+6, true) > 0;
           }
-          if (analyze && capture) item.bytes = bytes;
+          if (analyze) item.bytes = image ?? (capture ? bytes : undefined);
         } else {
           item.meta = text;
           item.metaSkip = skip;

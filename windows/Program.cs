@@ -24,7 +24,7 @@ internal static class Program
     }
 }
 
-internal sealed class GuardWindow : Form
+internal sealed partial class GuardWindow : Form
 {
     const string Home = "https://guard.invalid/";
     const string Product = "UnityPackageSecurityGuard";
@@ -47,6 +47,7 @@ internal sealed class GuardWindow : Form
         ClientSize = LogicalToDeviceUnits(new Size(760, 560));
         MinimumSize = new Size(420, 480);
         Controls.Add(view);
+        AddCommands();
         Shown += Start;
     }
 
@@ -67,7 +68,14 @@ internal sealed class GuardWindow : Form
             await view.EnsureCoreWebView2Async(env);
             var browser = view.CoreWebView2;
             browser.Settings.AreHostObjectsAllowed = false;
-            browser.Settings.IsWebMessageEnabled = false;
+            browser.Settings.IsWebMessageEnabled = input != null;
+            browser.Settings.AreDevToolsEnabled = false;
+            browser.WebMessageReceived += async (_, message) =>
+            {
+                if (message.Source != Home || !waiting) return;
+                try { await AcceptResult(message.TryGetWebMessageAsString()); }
+                catch { waiting = false; Reveal(); }
+            };
             browser.Settings.AreDefaultContextMenusEnabled = false;
             browser.Settings.IsStatusBarEnabled = false;
             browser.NewWindowRequested += (_, e) => e.Handled = true;
@@ -135,6 +143,7 @@ internal sealed class GuardWindow : Form
         catch (Exception ex)
         {
             if (IsDisposed) return;
+            Reveal();
             MessageBox.Show("画面を開けません。Microsoft Edge WebView2 Runtime を確認してください。\n" +
                 ex.Message, Product, MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
@@ -151,8 +160,12 @@ internal sealed class GuardWindow : Form
             decodeURIComponent(response.headers.get('X-Input-Name')));
           choose.disabled = false;
           await run(file);
+          const approved = previous === file && result?.complete === true &&
+            result.verdict === '問題未検出' && result.flagged === 0;
+          window.chrome.webview.postMessage(approved ? result.sha256 : 'blocked');
         }).catch(() => {
           choose.disabled = false;
+          window.chrome.webview.postMessage('blocked');
           statusLine.textContent = '未判定　読み込めません。ファイルを選び直してください。';
         });
         </script>
