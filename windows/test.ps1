@@ -152,4 +152,12 @@ foreach ($case in $cases) {
 }
 if (!$reviewed) { throw 'No integrated Windows analysis completed' }
 Write-Host "$($cases.Count) Windows GUI/CLI matches; incomplete: $incomplete/$assets, detailed: $reviewed"
+# A Windows runner is a smoke test, not the reference PC. Never publish local paths or source samples.
+$stats = node prototype/measure.js --windows $portable --quick | ConvertFrom-Json
+if ($LASTEXITCODE -or $stats.environment.analysis -ne 'windows' -or $stats.environment.peakScope -ne 'node-only' -or
+    $stats.accuracy.assets -ne $assets -or $stats.accuracy.detailed -ne $reviewed -or
+    $stats.accuracy.incomplete -ne $incomplete -or $stats.performance.'script-6'.detailed -ne 6) {
+    throw 'Windows benchmark differs from the verified corpus'
+}
+$stats | ConvertTo-Json -Depth 6
 }

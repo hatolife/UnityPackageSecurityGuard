@@ -39,4 +39,5 @@ async function main() {
     process.exitCode = abort.signal.aborted ? 130 : 1;
   }
 }
-main();
+if (require.main === module) main();
+module.exports = {analyzer};

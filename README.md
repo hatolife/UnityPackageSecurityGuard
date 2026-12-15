@@ -67,10 +67,12 @@ node prototype/measure.js --export samples
 
 build.js は単体で使える UnityPackageSecurityGuard.html を作成します。既存ファイルは上書きしません。measure.js は無害な合成素材で検査時間・最大メモリ・中止までの時間と検出結果を測ります。`--export` は同じ素材と期待結果を書き出し、他のツールとの比較に使えます。
 
-Windowsの詳細解析を併用する場合は、信頼できる本アプリの絶対パスを指定します。
+Windowsの詳細解析を併用する場合は、来歴を確認した本アプリの絶対パスを指定します。測定は `--quick` で短縮、外すと全負荷を実行します。処理時間・中止時間には詳細解析を含みますが、最大メモリはNode本体のみで、子プロセスやGUIは含みません。
 
 ```powershell
-node prototype/cli.js --windows "$env:LOCALAPPDATA\Programs\UnityPackageSecurityGuard\UnityPackageSecurityGuard.exe" sample.unitypackage
+$exe = "$env:LOCALAPPDATA\Programs\UnityPackageSecurityGuard\UnityPackageSecurityGuard.exe"
+node prototype/cli.js --windows $exe sample.unitypackage
+node prototype/measure.js --windows $exe --quick
 ```
 
 JSONの `schema: 2` は判定・対象パス・所見・検査範囲と、所見ごとの確信度・実行条件・影響範囲・解析の限界（`ruleInfo`）を返します。終了コード0は検査終了（注意・危険を含む）、1は失敗、130は中止です。CIで許可を判断する場合は終了コードだけでなく、`complete` と `verdict` の両方を確認してください。
