@@ -7,6 +7,7 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--review", "cs" or "pe"]) { StaticReview.Worker(args[1]); return; }
         ApplicationConfiguration.Initialize();
         Application.SetColorMode(SystemColorMode.System);
         try
@@ -73,11 +74,32 @@ internal sealed class GuardWindow : Form
             browser.NavigationStarting += (_, e) => e.Cancel = e.Uri != Home;
             browser.DocumentTitleChanged += (_, _) => Text = browser.DocumentTitle;
             browser.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-            browser.WebResourceRequested += (_, e) =>
+            browser.WebResourceRequested += async (_, e) =>
             {
                 if (e.Request.Uri.StartsWith("blob:") || e.Request.Uri.StartsWith("data:")) return;
                 try
                 {
+                    if (e.Request.Method == "POST" && (e.Request.Uri == Home + "review/cs" || e.Request.Uri == Home + "review/pe"))
+                    {
+                        using var deferral = e.GetDeferral();
+                        try
+                        {
+                            var content = e.Request.Content;
+                            using var buffer = new MemoryStream();
+                            byte[] block = new byte[65536];
+                            int n;
+                            while ((n = content.Read(block, 0, block.Length)) != 0)
+                            {
+                                if (buffer.Length + n > 8 * 1024 * 1024) throw new InvalidDataException();
+                                buffer.Write(block, 0, n);
+                            }
+                            var output = await StaticReview.Run(e.Request.Uri.EndsWith("/cs") ? "cs" : "pe", buffer.ToArray());
+                            e.Response = env.CreateWebResourceResponse(new MemoryStream(output), 200, "OK",
+                                "Content-Type: application/json\r\nCache-Control: no-store");
+                        }
+                        catch { e.Response = env.CreateWebResourceResponse(null, 422, "Unavailable", ""); }
+                        return;
+                    }
                     if (e.Request.Uri == Home)
                     {
                         var html = ReadResource("app.html")

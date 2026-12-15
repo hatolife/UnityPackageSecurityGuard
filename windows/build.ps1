@@ -9,7 +9,7 @@ if ($LASTEXITCODE) { throw 'Restore failed' }
 $packages = "$HOME/.nuget/packages"
 $sdk = "$packages/microsoft.web.webview2/1.0.3537.50"
 $runtime = Get-ChildItem "$packages/microsoft.netcore.app.runtime.win-x64" -Directory | Select-Object -First 1
-$notices = @('Microsoft.Web.WebView2 1.0.3537.50', (Get-Content "$sdk/LICENSE.txt" -Raw),
+$notices = @('Microsoft.CodeAnalysis.Common and CSharp 5.0.0 (dotnet/roslyn)', (Get-Content windows/Roslyn-LICENSE.txt -Raw), 'Microsoft.Web.WebView2 1.0.3537.50', (Get-Content "$sdk/LICENSE.txt" -Raw),
     (Get-Content "$sdk/NOTICE.txt" -Raw), ".NET $($runtime.Name)",
     (Get-Content "$runtime/LICENSE.TXT" -Raw), (Get-Content "$runtime/THIRD-PARTY-NOTICES.TXT" -Raw))
 $notices | Set-Content windows/licenses.txt -Encoding utf8

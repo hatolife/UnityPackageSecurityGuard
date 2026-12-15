@@ -74,6 +74,9 @@ input,select,#check input,#filters :is(input,select){font-size:16px}
 .active #activity{display:contents}
 .active #status{flex-basis:100%}
 }
+.danger #verdict{background:#821b2b;color:white}
+.danger #verdict h2{color:white}
+#verdict p,li p{overflow-wrap:anywhere}
 </style>
 <main>
 <h1>UnityPackageSecurityGuard<small>試作版</small></h1>
@@ -133,7 +136,7 @@ input,select,#check input,#filters :is(input,select){font-size:16px}
 <ol></ol><button id="more">次の100件を表示</button>
 </details>
 </article>
-<footer>簡易検査では安全性を保証できません。この画面からUnityを起動することはありません。</footer>
+<footer>検査結果は安全性を保証しません。取り込み前に配布元を確認してください。</footer>
 </main>
 <script src="inventory.js"></script>
 <script>
@@ -156,7 +159,7 @@ expected.oninput = () => {
 function filterRows() {
   const term = query.value.trim().normalize().toLowerCase();
   const groups = {
-    skipped: ['NO_TEXT','NO_META_TEXT','META','BINARY','MISSING'],
+    skipped: ['NO_TEXT','NO_META_TEXT','META','BINARY','MISSING','UNSUPPORTED','INVALID_CONFIG','UNRESOLVED'],
     scripts: ['CS'], binary: ['BINARY']
   };
   const group = groups[scope.value];
@@ -204,6 +207,11 @@ function more() {
     size.textContent = item.files.asset === undefined ?
       '本体なし' : item.files.asset.toLocaleString() + ' B';
     row.append(name, size);
+    if (item.analysis) {
+      const info = document.createElement('p');
+      info.textContent = item.analysis.status + ' ・ ' + item.analysis.reason;
+      row.append(info);
+    }
     for (const finding of item.findings) {
       const line = document.createElement('p');
       line.textContent = (finding.line ? finding.line + ' 行目　' : '') + finding.reason + ' [' + finding.id + ']';
@@ -228,17 +236,20 @@ function show(report) {
   const warn = report.flagged > 0;
   panel.hidden = false;
   panel.classList.toggle('warn', warn);
+  panel.classList.toggle('danger', report.verdict === '危険');
   get('h2').textContent = report.verdict + '　' + (warn ?
-    report.flagged + ' 件の確認が必要です' : '安全性は判断できません');
+    report.flagged + ' 件の確認が必要です' : '対象範囲の検査が終わりました');
   const coverage = report.coverage;
   get('#scripts').textContent = coverage.scripts ?
     coverage.scriptsRead + ' / ' + coverage.scripts + ' 件' : '対象なし';
   get('#metadata').textContent = coverage.metadataSkipped + ' 件';
   get('#binary').textContent = coverage.binaryCandidates + ' 件';
-  ordered = [...report.assets].sort((a,b) => b.findings.length - a.findings.length);
-  get('#reason').textContent = warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
-    '簡易検査の対象外の処理があります。取り込む前に配布元と内容を確認してください。';
-  get('#origin').hidden = !warn;
+  const rank = a => a.findings.some(f => f.severity === 'danger') ? 1000 : a.findings.length;
+  ordered = [...report.assets].sort((a,b) => rank(b) - rank(a));
+  const critical = ordered[0].findings.find(f => f.severity === 'danger');
+  get('#reason').textContent = critical ? critical.reason + ' 取り込みを中止してください。' : warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
+    '対応するテキストとフォルダーの検査で問題は見つかりませんでした。安全性を保証するものではありません。';
+  get('#origin').hidden = report.verdict !== '注意';
   get('#limits').textContent = report.limitations;
   get('code').textContent = 'SHA-256  ' + report.sha256;
   filterRows();
@@ -266,11 +277,31 @@ get('#copy').onclick = async () => {
 };
 
 // Keep decompression and hashing off the UI thread, including in offline builds.
+function workerMain() {
+  function analyze(kind, bytes) {
+    return new Promise(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = event => {
+        resolve(event.data);
+        channel.port1.close();
+      };
+      postMessage({kind, bytes}, [channel.port2, bytes.buffer]);
+    });
+  }
+  onmessage = async ({data}) => {
+    try {
+      const report = await inventory(data.file, progress => postMessage({progress}), null,
+        data.native ? analyze : null);
+      postMessage({report});
+    } catch (error) {
+      postMessage({error:error.message});
+    }
+  };
+}
+
 function inspect(file) {
   return new Promise((resolve, reject) => {
-    const script = inventory.toString() + '\nonmessage = async e => { try {' +
-      'const report = await inventory(e.data, progress => postMessage({progress}));' +
-      'postMessage({report}); } catch (err) { postMessage({error:err.message}); }}';
+    const script = inventory.toString() + '\n' + workerMain.toString() + '\nworkerMain();';
     const url = URL.createObjectURL(new Blob([script], {type:'text/javascript'}));
     let worker;
     try { worker = new Worker(url); } finally { URL.revokeObjectURL(url); }
@@ -284,11 +315,21 @@ function inspect(file) {
     }
     cancel.onclick = () => finish(null, '読み取りを中止しました。');
     worker.onerror = () => finish(null, '検査処理を起動できません。');
-    worker.onmessage = ({data}) => {
+    worker.onmessage = async ({data, ports}) => {
+      if (ports.length) {
+        try {
+          const response = await fetch('/review/' + data.kind, {method:'POST', body:data.bytes});
+          if (!response.ok) throw Error();
+          ports[0].postMessage(await response.json());
+        } catch {
+          ports[0].postMessage({status:'失敗', reason:'詳細解析を完了できませんでした。'});
+        }
+        return;
+      }
       if ('progress' in data) bar.value = data.progress;
       else finish(data.report, data.error);
     };
-    worker.postMessage(file);
+    worker.postMessage({file, native:location.origin === 'https://guard.invalid' && !!window.chrome?.webview});
   });
 }
 

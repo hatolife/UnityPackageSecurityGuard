@@ -14,6 +14,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
     <EmbeddedResource Include="../UnityPackageSecurityGuard.html" LogicalName="app.html" />
     <EmbeddedResource Include="licenses.txt" LogicalName="licenses.txt" />

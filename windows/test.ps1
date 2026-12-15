@@ -59,3 +59,22 @@ Write-Host 'Uninstall verified'
 
 $exe = $portable
 Test-Window '' '簡易検査'
+
+function Check-Review([string]$kind, [byte[]]$data, [string]$expected) {
+    $info = [Diagnostics.ProcessStartInfo]::new($portable)
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.Arguments = "--review $kind"
+    $worker = [Diagnostics.Process]::Start($info)
+    $worker.StandardInput.BaseStream.Write($data)
+    $worker.StandardInput.Close()
+    $report = $worker.StandardOutput.ReadToEnd() | ConvertFrom-Json
+    if (!$worker.WaitForExit(15000) -or $worker.ExitCode -or !$report.reason.Contains($expected)) {
+        throw "Static review failed: $kind"
+    }
+    Write-Host $report.reason
+}
+Check-Review cs ([Text.Encoding]::UTF8.GetBytes('class Example { void Run(){ } }')) 'Roslyn'
+Check-Review pe ([IO.File]::ReadAllBytes((Resolve-Path 'windows/bin/Release/net10.0-windows/win-x64/UnityPackageSecurityGuard.dll'))) '.NET'
+Check-Review pe ([IO.File]::ReadAllBytes("$env:SystemRoot/System32/where.exe")) 'PE'
