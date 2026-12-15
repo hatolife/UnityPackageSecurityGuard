@@ -68,7 +68,7 @@ internal sealed partial class GuardWindow : Form
             await view.EnsureCoreWebView2Async(env);
             var browser = view.CoreWebView2;
             browser.Settings.AreHostObjectsAllowed = false;
-            browser.Settings.IsWebMessageEnabled = input != null;
+            browser.Settings.IsWebMessageEnabled = true;
             browser.Settings.AreDevToolsEnabled = false;
             browser.WebMessageReceived += async (_, message) =>
             {

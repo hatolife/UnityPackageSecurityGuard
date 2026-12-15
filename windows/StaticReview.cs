@@ -40,7 +40,8 @@ internal sealed class StaticReview
         if (root.ContainsDiagnostics) Add("SYNTAX", "構文上の診断があります。");
         var model = CSharpCompilation.Create("Review", new[] { tree },
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)).GetSemanticModel(tree);
-        var methods = root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().Take(512).ToList();
+        var methods = root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().Take(513).ToList();
+        if (methods.Count > 512) throw new InvalidDataException();
         var edges = new Dictionary<ISymbol, List<ISymbol>>(SymbolEqualityComparer.Default);
         var queue = new Queue<ISymbol>();
         var uses = new List<(ISymbol Owner, string Kind, int Line)>();
@@ -71,7 +72,21 @@ internal sealed class StaticReview
             if (reached.Add(next) && edges.TryGetValue(next, out var children))
                 foreach (var child in children) queue.Enqueue(child);
         foreach (var use in uses)
-            Add("CALL", (reached.Contains(use.Owner) ? "自動実行候補から到達可能 ・ " : "呼び出し ・ ") + use.Kind, use.Line);
+        {
+            var scope = use.Kind switch {
+                "環境情報の取得" => "端末",
+                "通信の候補" => "外部",
+                "ファイル読み取りの候補" or "ファイル変更の候補" => "ファイル",
+                _ => "プロセス"
+            };
+            Add("CALL", (reached.Contains(use.Owner) ? "自動実行候補から到達可能 ・ " : "呼び出し ・ ") +
+                use.Kind + "（対象候補 " + scope + "）", use.Line);
+        }
+        var identifiers = root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken))
+            .Select(t => t.ValueText).Distinct().Take(10000).ToList();
+        if (identifiers.Count(id => id.Length >= 80 || id.Any(c =>
+                char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format)) >= 5)
+            Add("OPAQUE_NAMES", "識別子の読み取りが困難な箇所が複数あります。");
         foreach (var token in root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.StringLiteralToken)))
         {
             if (token.ValueText.Length <= 2048 && Uri.TryCreate(token.ValueText, UriKind.Absolute, out var uri)

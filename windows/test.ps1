@@ -78,3 +78,7 @@ function Check-Review([string]$kind, [byte[]]$data, [string]$expected) {
 Check-Review cs ([Text.Encoding]::UTF8.GetBytes('class Example { void Run(){ } }')) 'Roslyn'
 Check-Review pe ([IO.File]::ReadAllBytes((Resolve-Path 'windows/bin/Release/net10.0-windows/win-x64/UnityPackageSecurityGuard.dll'))) '.NET'
 Check-Review pe ([IO.File]::ReadAllBytes("$env:SystemRoot/System32/where.exe")) 'PE'
+$report = node prototype/cli.js --windows $portable $sample | ConvertFrom-Json
+if ($LASTEXITCODE -or $report.inspection.detailed -ne 1 -or $report.verdict -ne '注意') {
+    throw 'Integrated CLI review failed'
+}

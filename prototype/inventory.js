@@ -84,7 +84,9 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
   };
   const signal = AbortSignal.any([...(cancel ? [cancel] : []), AbortSignal.timeout(60000)]);
   signal.throwIfAborted();
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  // Hash and parse one immutable byte sequence, including for file-backed CLI blobs.
+  const snapshot = await file.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', snapshot);
   const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
   signal.throwIfAborted();
   let textBudget = 8 * MiB, peBudget = 24 * MiB;
@@ -101,7 +103,16 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       controller.enqueue(chunk);
     }
   });
-  const reader = file.stream().pipeThrough(meter, {signal})
+  let cursor = 0;
+  const input = new ReadableStream({
+    pull(controller) {
+      if (cursor >= snapshot.byteLength) return controller.close();
+      const length = Math.min(65536, snapshot.byteLength - cursor);
+      controller.enqueue(new Uint8Array(snapshot, cursor, length));
+      cursor += length;
+    }
+  });
+  const reader = input.pipeThrough(meter, {signal})
     .pipeThrough(new DecompressionStream('gzip')).getReader();
   let chunk = new Uint8Array();
 
@@ -158,8 +169,9 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       if (kind === 'pathname') {
         if (!size || size > 2048) invalid();
         const path = decoder.decode(await read(size)).replace(/\r?\n$/, '');
-        if (!/^Assets\//.test(path) || /[\\:\p{Cc}\p{Cf}]/u.test(path) ||
-            path.split('/').some(part => !part || /[. ]$/.test(part))) invalid();
+        if (!/^Assets\//.test(path) || /[<>"|?*\\:\p{Cc}\p{Cf}]/u.test(path) ||
+            path.split('/').some(part => !part || /[. ]$/.test(part) ||
+              /^(?:con|nul|prn|aux|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) invalid();
         const key = path.normalize().toLowerCase();
         if (paths.has(key)) invalid();
         paths.add(key);
@@ -244,15 +256,19 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     const complete = assets.every(a => a.checked);
     const danger = assets.some(a => a.findings.some(f => f.severity === 'danger'));
     const flagged = assets.filter(a => a.findings.length).length;
-    const countRule = id => assets.filter(a => a.findings.some(f => f.id === id)).length;
+    const countRule = (...ids) => assets.filter(a => a.findings.some(f => ids.includes(f.id))).length;
     const scripts = countRule('CS');
     const coverage = {
-      scripts, scriptsRead: scripts - countRule('NO_TEXT'),
-      metadataSkipped: countRule('META') + countRule('NO_META_TEXT'),
+      scripts, scriptsRead: assets.filter(a => /\.cs$/i.test(a.path) && !a.findings.some(f => f.id === 'NO_TEXT')).length,
+      metadataSkipped: countRule('META','NO_META_TEXT'),
       binaryCandidates: countRule('BINARY')
     };
     return {
       schema: 2, rules: 'data-1', sha256, flagged, coverage, assets,
+      inspection: {inputBytes:file.size, expandedBytes:expanded, tarEntries:count,
+        detailed:assets.filter(a => a.analysis?.status === '部分解析').length,
+        failed:assets.filter(a => a.analysis?.status === '失敗').length,
+        skipped:assets.filter(a => a.analysis?.status === '未解析').length},
       verdict: danger ? '危険' : complete ? '問題未検出' : '注意', complete,
       limitations: '問題未検出は対応するテキストとフォルダーのみです。実際の動作や外部依存は保証できません。'
     };

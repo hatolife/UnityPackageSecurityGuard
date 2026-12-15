@@ -82,6 +82,10 @@ internal sealed partial class GuardWindow
             try { await UpdateInstaller.Verify(this); }
             catch (Exception e) { MessageBox.Show(this, e.Message, "更新を中止しました"); }
         });
+        menu.Items.Add("非公開報告", null, async (_, _) => {
+            try { await PrivateReport.Open(this); }
+            catch (Exception e) { MessageBox.Show(this, e.Message, "報告フォームを開けません"); }
+        });
         MainMenuStrip = menu;
         Controls.Add(menu);
         waiting = input != null;
