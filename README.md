@@ -8,7 +8,9 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 [スクリーンショット付きの使い方ガイド](docs/usage.md)
 
-**確認が必要な項目があれば「注意」、それ以外は「未判定」です。** C#の一部の記述、ファイル名、実行形式の先頭バイト、Unity設定などを確認します。コメントにも一致します。実行経路・依存関係・DLL内部の解析やUnityの起動は行いません。
+**「問題未検出」は、対応するテキストとフォルダーだけで必須検査が完了した場合に限ります。** スクリプトやDLL、未対応の形式は「注意」、データの拡張子とWindows実行形式のヘッダーの矛盾は「危険」、中止・読み取り失敗は「未判定」です。いずれも安全を保証しません。
+
+Windows版はRoslynによるC#の構文・呼び出し候補、PE・.NETのIL、Unity設定を静的に調べます。判定範囲は[技術設計](docs/architecture.md)を参照してください。Unity連携はファイル引数での起動時のみで、自動起動と通知のみの設定は初期OFFです。
 
 ### Windows 10/11 x64
 
@@ -51,7 +53,13 @@ node prototype/build.js
 
 build.js は単体で使える UnityPackageSecurityGuard.html を作成します。既存ファイルは上書きしません。
 
-CLIはJSONで判定、GUID、パス、各項目のバイト数を出力します。終了コード0は簡易検査の終了（注意を含む）、1は失敗、130は中止です。
+Windowsの詳細解析を併用する場合は、信頼できる本アプリの絶対パスを指定します。
+
+```powershell
+node prototype/cli.js --windows "$env:LOCALAPPDATA\Programs\UnityPackageSecurityGuard\UnityPackageSecurityGuard.exe" sample.unitypackage
+```
+
+JSONの `schema: 2` は判定・対象パス・所見・検査範囲を返します。終了コード0は検査終了（注意・危険を含む）、1は失敗、130は中止です。CIで許可を判断する場合は終了コードだけでなく、`complete` と `verdict` の両方を確認してください。
 
 本文の読み取りはUTF-8、1項目256 KiB、合計8 MiBまでです。時間の目安は上限60秒です。試作の上限は入力128 MiB、展開512 MiB、tar項目2万件です。gzip圧縮tar内のGUID別ディレクトリと標準的な4項目（pathname、asset、asset.meta、preview.png）を扱い、Assets/ 以下のパスを表示します。拡張ヘッダーなど未対応の形式では読み取りを中止します。
 
