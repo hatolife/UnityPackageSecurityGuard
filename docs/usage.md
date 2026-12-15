@@ -8,18 +8,22 @@ Unityに取り込む前に、ダウンロードした `.unitypackage` の中身�
 
 [GitHub Releases](https://github.com/hatolife/UnityPackageSecurityGuard/releases) で最新のWindows試作版を開き、**Assets** から次のどちらかを選びます。Windows 10/11の64ビット（x64）向けです。Node.jsや.NET SDKの導入は不要です。
 
-| ダウンロードするファイル | 使い方 |
-|---|---|
-| `UnityPackageSecurityGuard.exe` | インストールせず使う場合。好きなフォルダーに保存して起動します。 |
-| `UnityPackageSecurityGuard-Setup.exe` | スタートメニューや「ファイルを開くプログラム」から使う場合。セットアップを実行します。 |
+ZIPを右クリックして「すべて展開」を選び、展開したフォルダーを開きます。
 
-試作版のexeはコード署名されていません。Windowsの警告が出たら、配布元とファイル名を確認してください。同じリリースの `SHA256SUMS.txt` には両方のexeの確認用ハッシュがあります。ダウンロード先のフォルダーでPowerShellを開き、`Get-FileHash .\UnityPackageSecurityGuard.exe` で表示した値と比較できます。セットアップ版の場合はファイル名を読み替えてください。
+| ダウンロードするファイル | 展開後の操作 |
+|---|---|
+| `UnityPackageSecurityGuard-Portable-x64.zip` | インストールせずに `UnityPackageSecurityGuard.exe` を起動します。 |
+| `UnityPackageSecurityGuard-Installer-x64.zip` | スタートメニューや「ファイルを開くプログラム」から使う場合は `UnityPackageSecurityGuard.msi` を開きます。 |
+
+試作版のexeとMSIはコード署名されていません。ZIPでもブラウザやWindowsが警告を表示する場合があります。同じリリースの `SHA256SUMS.txt` には両ZIPの確認用ハッシュがあります。ダウンロード先でPowerShellを開き、`Get-FileHash .\UnityPackageSecurityGuard-Installer-x64.zip` の結果を該当する行と比較できます。単体版の場合はファイル名を読み替えてください。
 
 ### インストールと既定アプリの選択
 
-1. セットアップは現在のユーザー用です。標準のインストール先は `%LOCALAPPDATA%\Programs\UnityPackageSecurityGuard` です。
-2. **関連付けは初期OFF** です。今のままUnityなどで開きたい場合は、チェックを入れずに進めます。
-3. ダブルクリックで検査したい場合だけ、「.unitypackage の候補に登録」にチェックを入れます。インストール後にWindowsの「既定のアプリ」で `.unitypackage` を検索し、UnityPackageSecurityGuardを選択します。Windows側で選択するまでは既定アプリは切り替わりません。
+> 旧 `UnityPackageSecurityGuard-Setup.exe` で導入した場合は、アプリを終了し、Windowsの「インストールされているアプリ」から旧版を削除してからMSIを開いてください。両形式は同じ場所を使います。単体版のアンインストールは不要です。
+
+1. MSIは現在のユーザー用です。インストール先は `%LOCALAPPDATA%\Programs\UnityPackageSecurityGuard` です。
+2. **「関連付け候補に登録」は初期OFF** です。今のままUnityなどで開きたい場合は、機能の選択画面で変更せずに進めます。
+3. ダブルクリックで検査したい場合は、「関連付け候補に登録」の左のアイコンを押し、ローカルにインストールする項目を選びます。導入後にWindowsの「設定」→「アプリ」→「既定のアプリ」で `.unitypackage` を検索し、UnityPackageSecurityGuardを選択します。Windows側で選択するまでは既定アプリは切り替わりません。
 4. 関連付けたファイルをダブルクリックすると自動で簡易検査が始まります。Unityへの取り込みは行いません。
 
 元に戻すには、Windowsの「設定」→「アプリ」→「既定のアプリ」で元のアプリを選び直します。セットアップ版を削除する場合は、先に関連付けを戻し、Windowsの「インストールされているアプリ」または「アプリと機能」からアンインストールしてください。

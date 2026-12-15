@@ -14,8 +14,8 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 [GitHub Releases からダウンロード](https://github.com/hatolife/UnityPackageSecurityGuard/releases) ・ [インストールと既定アプリの設定](docs/usage.md)
 
-- **UnityPackageSecurityGuard.exe** — 単体で起動できます。
-- **UnityPackageSecurityGuard-Setup.exe** — ユーザー別にインストールします。関連付けは初期OFFです。
+- **UnityPackageSecurityGuard-Portable-x64.zip** — 展開後、exeを直接起動します。
+- **UnityPackageSecurityGuard-Installer-x64.zip** — 展開後、MSIでユーザー別にインストールします。関連付けは初期OFFです。旧Setup.exe版は先にアンインストールしてください。
 
 .NET同梱、Microsoft Edge WebView2 Runtimeが必要です。試作版はコード署名されていません。検査画面の「ファイルを選択」またはドラッグ＆ドロップで開始します。
 
