@@ -4,12 +4,13 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 プログラムの知識がなくても利用でき、危険な処理や解析できない内容があれば警告する。検査はローカルで行い、元ファイルを変更しない。
 
-## 一覧表示の試作版
+## 簡易検査の試作版
 
-**結果は常に「未判定」です。** 現在はパッケージ内の名前とサイズを確認できます。危険な処理の検査やUnityの起動は行いません。
+**確認が必要な項目があれば「注意」、それ以外は「未判定」です。** C#の一部の記述、ファイル名、実行形式の先頭バイト、Unity設定などを確認します。コメントにも一致します。実行経路・依存関係・DLL内部の解析やUnityの起動は行いません。
 
 1. リポジトリのZIPを展開し、`prototype/index.html` を新しいEdgeまたはChromeで開きます。
-2. ファイルを選択するか、画面に1つドロップします。結果は端末内で表示されます。
+2. ファイルを選択するか、画面に1つドロップします。「注意」のときは配布元を確認してください。
+3. 詳細を開くとファイル別の理由と入力のSHA-256が表示されます。保存したJSONにはパスが含まれます。報告用メモにはルールの版と番号だけを記録します。
 
 ローカルHTMLを開けない開発環境では、リポジトリ直下で `python -m http.server 8000 --bind 127.0.0.1 -d prototype` を実行し、http://127.0.0.1:8000/ を開きます。
 
@@ -17,12 +18,15 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 ```sh
 node prototype/cli.js sample.unitypackage
-node --test prototype/inventory.test.js
+node --test prototype/*.test.js
+node prototype/build.js
 ```
 
-CLIはJSONで判定、GUID、パス、各項目のバイト数を出力します。終了コード0は一覧取得成功、1は失敗、130は中止です。
+build.js は単体で使える UnityPackageSecurityGuard.html を作成します。既存ファイルは上書きしません。
 
-試作の上限は入力128 MiB、展開512 MiB、tar項目2万件です。gzip圧縮tar内のGUID別ディレクトリと標準的な4項目（pathname、asset、asset.meta、preview.png）を扱い、Assets/ 以下のパスを表示します。拡張ヘッダーなど未対応の形式では読み取りを中止します。
+CLIはJSONで判定、GUID、パス、各項目のバイト数を出力します。終了コード0は簡易検査の終了（注意を含む）、1は失敗、130は中止です。
+
+本文の読み取りはUTF-8、1項目256 KiB、合計8 MiBまでです。時間の目安は上限60秒です。試作の上限は入力128 MiB、展開512 MiB、tar項目2万件です。gzip圧縮tar内のGUID別ディレクトリと標準的な4項目（pathname、asset、asset.meta、preview.png）を扱い、Assets/ 以下のパスを表示します。拡張ヘッダーなど未対応の形式では読み取りを中止します。
 
 ## ドキュメント
 

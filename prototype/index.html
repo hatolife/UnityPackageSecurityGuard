@@ -2,70 +2,207 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'">
-<title>パッケージ一覧 | UnityPackageSecurityGuard</title>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'; worker-src blob:">
+<title>UnityPackageSecurityGuard | 簡易検査</title>
 <style>
-body{font:16px/1.65 system-ui;color:#163243;background:#eff5f6;margin:6vh auto;padding:0 5%;max-width:770px}
-header{color:#006d66;font-weight:700}h1{margin:.4em 0;font-size:1.8em}
-section{background:white;border:2px dashed #7a9fa5;border-radius:16px;text-align:center;padding:34px 10px;margin:26px 0}
-button{background:#006d66;color:white;font:inherit;font-weight:bold;border:none;border-radius:8px;padding:10px 20px;cursor:pointer}
-button:disabled{opacity:.5}progress{width:100%;accent-color:#006d66}
-li{padding:8px 0;border-bottom:1px solid #ccdcde;overflow-wrap:anywhere}
-strong{background:#ffedbf;padding:4px 10px;border-radius:5px}
+*{box-sizing:border-box}
+body{font:16px/1.7 system-ui,sans-serif;color:#193147;background:#f2f6f8;margin:0}
+main,header{width:min(860px,92%);margin:auto}
+nav{background:#102d40;color:white}
+header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:19px 0;font-weight:bold;font-size:clamp(14px,3vw,18px)}
+header span{margin-left:auto;color:#9ce6da;font-size:13px}
+svg{width:26px;height:30px}
+main{padding:4vh 0}
+h1,h2,p{margin:0 0 .5em}h1{font-size:clamp(23px,5vw,32px)}h2{font-size:21px}
+section,article{border:1px solid #d2dfe6;border-radius:16px;background:white;padding:24px;margin:20px 0}
+section{text-align:center;border:2px dashed #8aafb6;background:#fbffff;padding:38px 12px}
+section p{margin:12px 0 4px}
+small,footer{color:#506879;font-size:14px}
+button,select{font:inherit;color:#07575a;background:white;border:1px solid #8eafb3;padding:8px 15px;border-radius:8px;cursor:pointer;max-width:100%}
+button:hover{background:#e8f6f5}
+#choose{background:#006962;color:white;font-weight:bold;padding:12px 24px}
+button:disabled{opacity:.55}
+progress{width:100%;accent-color:#006962}
+#status,li,code{overflow-wrap:anywhere}
+#status{font-weight:bold}
+article{border-left:6px solid #587489}
+article.warn{border-left-color:#bb7405}
+summary{font-weight:bold;cursor:pointer}
+details{border-top:1px solid #dae3e7;padding-top:14px;margin-top:18px}
+li{padding:10px 0;border-bottom:1px solid #dae3e7}
+li p{margin:0;color:#764608}
+code{display:block;padding:12px 0}
+label{display:block;margin:14px 0 6px;font-weight:bold}
+footer{margin:18px 0}
 </style>
-<header>UnityPackageSecurityGuard　/　試作版</header>
-<h1>パッケージの中身を確認</h1>
-<strong>未判定</strong>　一覧のみ表示します。危険な処理の検査は行いません。
+<nav><header><svg viewBox="0 0 26 30" aria-hidden="true"><path d="M13 2L24 6V14Q24 22 13 28Q2 22 2 14V6Z" fill="none" stroke="#9ce6da" stroke-width="2"/><path d="M8 11H18M8 16H15" stroke="white" stroke-width="2"/></svg>UnityPackageSecurityGuard<span>ローカル検査　/　試作版</span></header></nav>
+<main>
+<h1>Unityに取り込む前に確認</h1>
+<p>スクリプトや設定を調べ、確認が必要なファイルをまとめます。</p>
 <section>
 <input id="file" type="file" accept=".unitypackage" hidden>
 <button id="choose">ファイルを選択</button>
 <p>または .unitypackage をここにドロップ</p>
-<small>この端末内で読み取ります。上限 128 MiB</small>
+<small>上限 128 MiB ・ 外部送信なし ・ 元ファイルは変更しません</small>
 </section>
-<div id="status" role="status">ファイルを選んでください。</div>
+<div id="status" role="status"></div>
 <progress hidden max="100" aria-label="入力の読み取り"></progress>
-<button id="cancel" hidden>中止</button>
-<ol></ol>
+<div class="row"><button id="cancel" hidden>中止</button><button id="retry" hidden>再検査</button></div>
+<article hidden>
+<h2></h2><p id="reason"></p>
+<div id="origin" hidden>
+<label for="source">どこから入手しましたか？</label>
+<select id="source">
+<option value="">選択してください</option>
+<option value="author">作者の公式配布元</option>
+<option value="other">第三者から受け取った</option>
+<option value="unknown">わからない</option>
+</select>
+<p id="advice" aria-live="polite"></p>
+</div>
+<details>
+<summary>詳細情報とファイル一覧</summary>
+<p id="limits"></p>
+<code></code>
+<div class="row">
+<button id="save">詳細を保存（JSON）</button>
+<button id="copy">詳細をコピー</button>
+<button id="memo">誤検知報告用メモを保存</button>
+</div>
+<small>詳細にはパスやハッシュが含まれます。報告用メモはルール番号と版のみで、自動送信しません。</small>
+<ol></ol><button id="more">次の100件を表示</button>
+</details>
+</article>
+<footer>簡易検査では安全性を保証できません。この画面からUnityを起動することはありません。</footer>
+</main>
 <script src="inventory.js"></script>
 <script>
+'use strict';
 const get = selector => document.querySelector(selector);
 const input = get('#file'), choose = get('#choose'), cancel = get('#cancel');
 const bar = get('progress'), statusLine = get('#status'), list = get('ol');
+const panel = get('article'), retry = get('#retry'), source = get('#source');
+let previous, result, rows, shown;
 choose.onclick = () => input.click();
 input.onchange = () => { run(input.files[0]); input.value = ''; };
+retry.onclick = () => run(previous);
 document.ondragover = e => e.preventDefault();
 document.ondrop = e => {
   e.preventDefault();
+  if (choose.disabled) return;
   if (e.dataTransfer.files.length === 1) run(e.dataTransfer.files[0]);
-  else if (!choose.disabled) {
-    list.replaceChildren();
+  else {
+    panel.hidden = retry.hidden = true;
     statusLine.textContent = 'ファイルを1つ選択してください。';
   }
 };
+
+function more() {
+  for (const item of rows.slice(shown, shown + 100)) {
+    const row = document.createElement('li');
+    row.textContent = item.path + '　' + (item.files.asset === undefined ?
+      '本体なし' : item.files.asset.toLocaleString() + ' B');
+    for (const finding of item.findings) {
+      const line = document.createElement('p');
+      line.textContent = finding.reason + ' [' + finding.id + ']';
+      row.append(line);
+    }
+    list.append(row);
+  }
+  shown += 100;
+  get('#more').hidden = shown >= rows.length;
+}
+get('#more').onclick = more;
+source.onchange = () => {
+  get('#advice').textContent = !source.value ? '' : source.value === 'author' ?
+    '公式配布元でも、説明と検査結果が一致するか確認してください。' :
+    '取り込みを保留し、作者の公式配布元で内容を確認してください。';
+};
+function show(report) {
+  result = report;
+  const warn = report.flagged > 0;
+  panel.hidden = false;
+  panel.classList.toggle('warn', warn);
+  get('h2').textContent = report.verdict + '　' + (warn ?
+    report.flagged + ' 件の確認が必要です' : '安全性は判断できません');
+  rows = [...report.assets].sort((a,b) => b.findings.length - a.findings.length);
+  get('#reason').textContent = warn ? rows[0].findings[0].reason + ' 詳細で対象を確認してください。' :
+    '簡易検査の対象外の処理があります。取り込む前に配布元と内容を確認してください。';
+  get('#origin').hidden = !warn;
+  get('#limits').textContent = report.limitations;
+  get('code').textContent = 'SHA-256  ' + report.sha256;
+  shown = 0;
+  more();
+}
+
+function save(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+get('#save').onclick = () => save('inspection.json', JSON.stringify(result, null, 2));
+get('#memo').onclick = () => {
+  const ids = new Set(result.assets.flatMap(a => a.findings.map(f => f.id)));
+  save('feedback.json', JSON.stringify({rules:result.rules, ids:[...ids]}, null, 2));
+};
+get('#copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(result, null, 2));
+    statusLine.textContent = '詳細をコピーしました。';
+  } catch {
+    statusLine.textContent = 'コピーできません。詳細を保存してください。';
+  }
+};
+
+// Keep decompression and hashing off the UI thread, including in offline builds.
+function inspect(file) {
+  return new Promise((resolve, reject) => {
+    const script = inventory.toString() + '\nonmessage = async e => { try {' +
+      'const report = await inventory(e.data, progress => postMessage({progress}));' +
+      'postMessage({report}); } catch (err) { postMessage({error:err.message}); }}';
+    const url = URL.createObjectURL(new Blob([script], {type:'text/javascript'}));
+    let worker;
+    try { worker = new Worker(url); } finally { URL.revokeObjectURL(url); }
+    const timer = setTimeout(() => finish(null, '制限時間を超えました。'), 60000);
+    function finish(report, error) {
+      worker.terminate();
+      clearTimeout(timer);
+      cancel.onclick = null;
+      if (report) resolve(report);
+      else reject(new Error(error));
+    }
+    cancel.onclick = () => finish(null, '読み取りを中止しました。');
+    worker.onerror = () => finish(null, '検査処理を起動できません。');
+    worker.onmessage = ({data}) => {
+      if ('progress' in data) bar.value = data.progress;
+      else finish(data.report, data.error);
+    };
+    worker.postMessage(file);
+  });
+}
+
 async function run(file) {
   if (!file || choose.disabled) return;
-  const controller = new AbortController();
-  cancel.onclick = () => controller.abort();
-  choose.disabled = true;
+  previous = file;
+  result = rows = null;
+  choose.disabled = panel.hidden = retry.hidden = true;
   bar.hidden = cancel.hidden = false;
   bar.value = 0;
   list.replaceChildren();
-  statusLine.textContent = file.name + ' を読み取り中…';
+  get('details').open = false;
+  source.value = '';
+  source.onchange();
+  statusLine.textContent = file.name + ' を検査中…';
   try {
-    const {assets} = await inventory(file, n => bar.value = n, controller.signal);
-    controller.signal.throwIfAborted();
-    statusLine.textContent = file.name + '　' + assets.length + ' 件';
-    for (const item of assets) {
-      const row = document.createElement('li');
-      row.textContent = item.path + '　' + (item.files.asset === undefined ?
-        '本体なし' : item.files.asset.toLocaleString() + ' B');
-      list.append(row);
-    }
+    show(await inspect(file));
+    statusLine.textContent = file.name + '　全 ' + result.assets.length + ' 件';
   } catch (error) {
-    statusLine.textContent = controller.signal.aborted ? '読み取りを中止しました。' :
-      '読み取れませんでした。' + error.message;
+    statusLine.textContent = '未判定　' + error.message;
   } finally {
-    choose.disabled = false;
+    choose.disabled = retry.hidden = false;
     bar.hidden = cancel.hidden = true;
   }
 }

@@ -1,8 +1,42 @@
 'use strict';
 
-async function inventory(file, progress = () => {}, signal) {
+async function inventory(file, progress = () => {}, cancel) {
   const MiB = 1024 ** 2;
   if (file.size > 128 * MiB) throw Error('入力上限は128 MiBです。');
+  // Record evidence only. Neither a filename nor an API name proves execution.
+  function review(item) {
+    const findings = [];
+    function note(id, reason) { findings.push({id, reason}); }
+    const path = item.path.toLowerCase();
+    if (/\.cs$/.test(path)) {
+      note('CS', 'C# スクリプトが含まれます。動作は未確認です。');
+      if (/\/editor\//.test(path)) note('EDITOR', 'Unityエディター向けの配置です。');
+      if (item.source !== undefined) {
+        if (/\b(?:InitializeOnLoad(?:Method)?(?:Attribute)?|AssetPostprocessor)\b/.test(item.source))
+          note('HOOK', '読み込み時の処理に関連する記述があります。');
+        if (/\b(?:UnityWebRequest|HttpClient|WebClient)\b/.test(item.source))
+          note('NETWORK', '通信に関連する記述があります。');
+        if (/\bProcess\s*\.\s*Start\b/.test(item.source))
+          note('PROCESS', '外部プログラムの起動に関連する記述があります。');
+      } else note('NO_TEXT', '本文は未解析です。文字形式または容量が対象外です。');
+    }
+    if (/\.(dll|exe|so|dylib|bundle|winmd)$/.test(path) || item.binary)
+      note('BINARY', '実行形式の可能性があります。内部の処理は未解析です。');
+    if (/\.(asmdef|asmref|rsp)$/.test(path))
+      note('BUILD', 'コンパイルに関わる設定が含まれます。');
+    if (item.plugin) note('PLUGIN', 'Unityのプラグイン設定があります。');
+    if (!item.files['asset.meta']) note('META', 'Unityの管理情報が空か、見つかりません。');
+    if (!Object.hasOwn(item.files, 'asset') && !item.folder)
+      note('MISSING', '本体がなく、フォルダーか確認できません。');
+    return {guid: item.guid, path: item.path, files: item.files, findings};
+  }
+
+  const signal = AbortSignal.any([...(cancel ? [cancel] : []), AbortSignal.timeout(60000)]);
+  signal.throwIfAborted();
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  signal.throwIfAborted();
+  let textBudget = 8 * MiB;
   const entries = new Map();
   const paths = new Set();
   const decoder = new TextDecoder('utf-8', {fatal: true});
@@ -78,13 +112,38 @@ async function inventory(file, progress = () => {}, signal) {
         if (paths.has(key)) invalid();
         paths.add(key);
         item.path = path;
+      } else if (kind === 'asset' || kind === 'asset.meta') {
+        const capture = size <= Math.min(256 * 1024, textBudget);
+        const length = capture ? size : Math.min(size, 4);
+        const bytes = await read(length);
+        await read(size - length, false);
+        let text;
+        if (capture) {
+          textBudget -= size;
+          try { text = decoder.decode(bytes); } catch { /* Non-UTF-8 payload. */ }
+        }
+        if (kind === 'asset') {
+          item.binary = (bytes[0] === 77 && bytes[1] === 90) ||
+            (bytes[0] === 127 && bytes[1] === 69 && bytes[2] === 76 && bytes[3] === 70);
+          item.source = text;
+        } else {
+          item.folder = /^folderAsset:[ \t]*yes[ \t]*$/m.test(text ?? '');
+          item.plugin = /^PluginImporter:/m.test(text ?? '');
+        }
       } else {
         await read(size, false);
       }
       await read((512 - size % 512) % 512, false);
     }
     if (!entries.size || paths.size !== entries.size) invalid();
-    return {verdict: '未判定', assets: Array.from(entries.values())};
+    signal.throwIfAborted();
+    const assets = Array.from(entries.values(), review);
+    const flagged = assets.filter(a => a.findings.length).length;
+    return {
+      schema: 1, rules: 'review-1', sha256, flagged, assets,
+      verdict: flagged ? '注意' : '未判定', complete: false,
+      limitations: '簡易検査です。文字列はコメントにも一致します。実行経路・依存関係・バイナリ内部は未解析です。'
+    };
   } finally {
     await reader.cancel().catch(() => {});
   }
