@@ -103,6 +103,14 @@ internal sealed class StaticReview
     string Script(byte[] bytes)
     {
         var text = new UTF8Encoding(false, true).GetString(bytes);
+        // The parser itself recurses for each bracket, so check tokens first.
+        int nesting = 0;
+        foreach (var token in SyntaxFactory.ParseTokens(text))
+        {
+            if (token.Kind() is SyntaxKind.OpenParenToken or SyntaxKind.OpenBraceToken or SyntaxKind.OpenBracketToken) nesting++;
+            else if (token.Kind() is SyntaxKind.CloseParenToken or SyntaxKind.CloseBraceToken or SyntaxKind.CloseBracketToken) nesting = Math.Max(0, nesting - 1);
+            if (nesting > 1000) throw new InvalidDataException();
+        }
         // Inactive editor branches are otherwise skipped by the parser.
         var tree = CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(preprocessorSymbols: new[] {
             "UNITY_EDITOR", "UNITY_EDITOR_WIN", "UNITY_STANDALONE", "UNITY_STANDALONE_WIN", "UNITY_2017_1_OR_NEWER", "UNITY_2018_1_OR_NEWER",
