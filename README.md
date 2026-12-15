@@ -8,7 +8,7 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 **確認が必要な項目があれば「注意」、それ以外は「未判定」です。** C#の一部の記述、ファイル名、実行形式の先頭バイト、Unity設定などを確認します。コメントにも一致します。実行経路・依存関係・DLL内部の解析やUnityの起動は行いません。
 
-1. リポジトリのZIPを展開し、`prototype/index.html` を新しいEdgeまたはChromeで開きます。
+1. [GitHub Actions](https://github.com/hatolife/UnityPackageSecurityGuard/actions/workflows/check.yml) の成功した実行を開き、Artifacts の `prototype-windows-latest` をダウンロードします。ZIPを展開し、`UnityPackageSecurityGuard.html` を新しいEdgeまたはChromeで開きます。GitHubへのログインが必要で、保存期間は7日です。期限切れの場合は[ソースZIP](https://github.com/hatolife/UnityPackageSecurityGuard/archive/refs/heads/main.zip)を展開して `prototype/index.html` を開けます。
 2. ファイルを選択するか、画面に1つドロップします。「注意」のときは配布元を確認してください。
 3. 詳細を開くとファイル別の理由と入力のSHA-256が表示されます。保存したJSONにはパスが含まれます。報告用メモにはルールの版と番号だけを記録します。
 
