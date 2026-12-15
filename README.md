@@ -8,7 +8,7 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 [はじめての方向けの使い方ガイド（画面付き）](docs/usage.md)
 
-**「問題未検出」は、対応するテキストとフォルダーだけで必須検査が完了した場合に限ります。** スクリプトやDLL、未対応の形式は「注意」、データの拡張子とWindows実行形式のヘッダーの矛盾は「危険」、中止・読み取り失敗は「未判定」です。いずれも安全を保証しません。
+**「問題未検出」は、対応するテキストとフォルダーだけで必須検査が完了した場合に限ります。** スクリプトやDLL、未対応の形式は「注意」、データの拡張子を持つ実行形式（Windows・Linux・macOS）は「危険」、中止・読み取り失敗は「未判定」です。いずれも安全を保証しません。
 
 Windows版はRoslynによるC#の構文・呼び出し候補、PE・.NETのIL、Unity設定を静的に調べます。判定範囲は[技術設計](docs/architecture.md)を参照してください。Unity連携はファイル引数での起動時のみで、自動起動と通知のみの設定は初期OFFです。
 
@@ -61,9 +61,11 @@ gh attestation verify UnityPackageSecurityGuard.exe --repo hatolife/UnityPackage
 node prototype/cli.js sample.unitypackage
 node --test prototype/*.test.js
 node prototype/build.js
+node prototype/measure.js
+node prototype/measure.js --export samples
 ```
 
-build.js は単体で使える UnityPackageSecurityGuard.html を作成します。既存ファイルは上書きしません。
+build.js は単体で使える UnityPackageSecurityGuard.html を作成します。既存ファイルは上書きしません。measure.js は無害な合成素材で検査時間・最大メモリ・中止までの時間と検出結果を測ります。`--export` は同じ素材と期待結果を書き出し、他のツールとの比較に使えます。
 
 Windowsの詳細解析を併用する場合は、信頼できる本アプリの絶対パスを指定します。
 
@@ -71,7 +73,7 @@ Windowsの詳細解析を併用する場合は、信頼できる本アプリの�
 node prototype/cli.js --windows "$env:LOCALAPPDATA\Programs\UnityPackageSecurityGuard\UnityPackageSecurityGuard.exe" sample.unitypackage
 ```
 
-JSONの `schema: 2` は判定・対象パス・所見・検査範囲を返します。終了コード0は検査終了（注意・危険を含む）、1は失敗、130は中止です。CIで許可を判断する場合は終了コードだけでなく、`complete` と `verdict` の両方を確認してください。
+JSONの `schema: 2` は判定・対象パス・所見・検査範囲と、所見ごとの確信度・実行条件・影響範囲・解析の限界（`ruleInfo`）を返します。終了コード0は検査終了（注意・危険を含む）、1は失敗、130は中止です。CIで許可を判断する場合は終了コードだけでなく、`complete` と `verdict` の両方を確認してください。
 
 本文の読み取りはUTF-8、1項目256 KiB、合計8 MiBまでです。時間の目安は上限60秒です。試作の上限は入力128 MiB、展開512 MiB、tar項目2万件です。gzip圧縮tar内のGUID別ディレクトリと標準的な4項目（pathname、asset、asset.meta、preview.png）を扱い、Assets/ 以下のパスを表示します。拡張ヘッダーなど未対応の形式では読み取りを中止します。
 
