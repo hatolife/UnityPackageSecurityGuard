@@ -4,65 +4,168 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'; worker-src blob:">
 <title>UnityPackageSecurityGuard | 簡易検査</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 36 40%22%3E%3Cpath fill=%22%23006c64%22 d=%22M18 1 34 7V18Q34 31 18 39Q2 31 2 18V7Z%22/%3E%3Cpath stroke=%22white%22 fill=%22none%22 stroke-width=%222%22 d=%22m9 14 9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10%22/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
-body{font:16px/1.7 system-ui,sans-serif;color:#193147;background:#f2f6f8;margin:0}
-main,header{width:min(860px,92%);margin:auto}
-nav{background:#102d40;color:white}
-header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header{padding:19px 0;font-weight:bold;font-size:clamp(14px,3vw,18px)}
-header span{margin-left:auto;color:#9ce6da;font-size:13px}
-svg{width:26px;height:30px}
-main{padding:4vh 0}
-h1,h2,p{margin:0 0 .5em}h1{font-size:clamp(23px,5vw,32px)}h2{font-size:21px}
-section,article{border:1px solid #d2dfe6;border-radius:16px;background:white;padding:24px;margin:20px 0}
-section{text-align:center;border:2px dashed #8aafb6;background:#fbffff;padding:38px 12px}
-section p{margin:12px 0 4px}
-small,footer{color:#506879;font-size:14px}
-button,select{font:inherit;color:#07575a;background:white;border:1px solid #8eafb3;padding:8px 15px;border-radius:8px;cursor:pointer;max-width:100%}
-button:hover{background:#e8f6f5}
-#choose{background:#006962;color:white;font-weight:bold;padding:12px 24px}
-button:disabled{opacity:.55}
-progress{width:100%;accent-color:#006962}
-#status,li,code{overflow-wrap:anywhere}
-#status{font-weight:bold}
-article{border-left:6px solid #587489}
-article.warn{border-left-color:#bb7405}
-summary{font-weight:bold;cursor:pointer}
-details{border-top:1px solid #dae3e7;padding-top:14px;margin-top:18px}
-li{padding:10px 0;border-bottom:1px solid #dae3e7}
-li p{margin:0;color:#764608}
-code{display:block;padding:12px 0}
-label{display:block;margin:14px 0 6px;font-weight:bold}
-footer{margin:18px 0}
-input:not([hidden]){padding:9px 12px;border:1px solid #799699;border-radius:8px;font:inherit;min-width:0;width:100%;box-sizing:border-box}
-#coverage{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
-#coverage div{background:#eaf4f3;border-radius:10px;padding:12px 16px}
-dt{font-size:14px}dd{margin:0;font-weight:700;font-size:21px;color:#005954}
-#check{background:#f2f6f8;padding:14px;border-radius:10px;margin:14px 0}
-#check label{margin-top:0}
-#comparison{display:block;font-weight:bold}
-#filters{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0 8px}
-#filters label{flex:1 1 200px;margin:0}
-#filters select{width:100%}
+[hidden]{display:none!important}
+:root{--ink:#142c40;--muted:#516578;--line:#d7e2e8;--sea:#006b63}
+body{margin:0;color:var(--ink);background:#f3f7f9;font:15px/1.7 "Segoe UI","Yu Gothic UI","Noto Sans CJK JP",sans-serif}
+nav{background:white;border-bottom:1px solid var(--line)}
+header,main{width:min(1040px,92%);margin:auto}
+header,.row,#activity,.privacy{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{min-height:76px;font-weight:700;font-size:21px;letter-spacing:-.6px}
+header b{color:var(--sea)}
+header small{font-size:12px;background:#edf2f5;border-radius:6px;padding:2px 8px;letter-spacing:0}
+.privacy{margin-left:auto;gap:7px;color:var(--sea);font-size:14px;letter-spacing:0}
+svg{display:block;flex:none}
+main{padding:clamp(24px,5vh,62px) 0 36px}
+section{position:relative;isolation:isolate;overflow:hidden;border-radius:24px;color:white;background:radial-gradient(ellipse at 80% 55%,#145567 0,transparent 48%),linear-gradient(112deg,#0d2339,#10384a);box-shadow:0 14px 32px #15385318;padding:52px 5.2%}
+section:before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(#a0e3e811 1px,transparent 1px),linear-gradient(90deg,#a0e3e811 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(90deg,transparent 30%,black)}
+section.drag{outline:4px solid #0a9488;outline-offset:4px}
+section.drag:after{position:absolute;inset:0;background:#0c3549f7;content:"ここにファイルをドロップ";display:grid;place-items:center;font-size:20px;font-weight:700}
+#art{position:absolute;z-index:-1;width:42%;right:2%;top:50%;transform:translateY(-50%)}
+.kicker{color:#7be7d1;font:700 12px/1.5 monospace;letter-spacing:2px}
+.kicker:before{content:"";display:inline-block;width:24px;height:2px;background:currentColor;margin-right:10px;vertical-align:middle}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.25vw,38px);line-height:1.45;letter-spacing:.01em;margin:14px 0}
+.intro{color:#d1e1ea;font-size:16px;max-width:57%;margin-bottom:28px}
+small,footer,#limits,#matches{color:var(--muted);font-size:14px}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #b7c9d4;border-radius:10px;min-width:0;max-width:100%;padding:10px 15px}
+button,select,summary{cursor:pointer}
+button{font-weight:600;color:var(--sea)}
+button:hover{background:#e9f7f5}
+button:disabled{opacity:.65;cursor:wait}
+#choose{display:inline-flex;gap:10px;align-items:center;background:#71ebcf;border:0;color:#082e37;padding:15px 24px;font-size:17px;font-weight:700}
+#choose:hover{background:#9df7df}
+#choose:focus-visible{outline-color:white}
+.drop{color:#ddedf1;font-size:14px}
+section small{display:block;margin-top:12px;color:#aec8d6;font:14px/1.7 monospace}
+#guide{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:36px 0}
+#guide div{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+#guide svg{grid-row:1/3;background:#dfefef;color:#026c68;width:46px;height:46px;padding:11px;border-radius:14px}
+h3{font-size:16px}
+#guide p{text-wrap:balance;font-size:14px;color:var(--muted)}
+footer{border-top:1px solid var(--line);padding:20px 0;display:flex;gap:10px;align-items:baseline}
+footer svg{align-self:flex-start;margin-top:3px}
+main.active section{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 24px;border-radius:16px}
+.active :is(.intro,.kicker,#art,#guide,.drop,section small){display:none}
+.active h1{font-size:18px;margin:0}
+.active #choose{font-size:14px;padding:10px 15px}
+.active #activity{margin:20px 0}
+#status{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+#activity.error{color:#8d410a}
+progress{width:100%;accent-color:var(--sea)}
+article{background:white;border-radius:18px;border:1px solid var(--line);padding:clamp(18px,3vw,34px);box-shadow:0 6px 24px #163c5010;margin-bottom:28px}
+h2{font-size:21px;line-height:1.5}
+#verdict{border-radius:12px;padding:18px 20px;background:#edf4fb}
+.warn #verdict{background:#fff4dc;color:#764000}
+#reason{margin-top:6px}
+#coverage{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--line);padding:18px 0;margin:22px 0}
+#coverage div{padding:0 16px}
+#coverage div+div{border-left:1px solid var(--line)}
+dt{color:var(--muted);font-size:14px}
+dd{font-size:22px;font-weight:700;margin:0;font-variant-numeric:tabular-nums}
+label,summary{font-weight:600}
+label{display:block;margin-bottom:6px}
+#origin{margin-bottom:22px}
+#advice:not(:empty),#comparison:not(:empty){display:block;margin-top:10px}
+details{border-top:1px solid var(--line);padding-top:16px}
+summary{color:var(--sea);font-size:17px}
+#limits{margin-top:10px}
+#check{background:#f3f7f9;padding:18px;border-radius:12px;margin:18px 0}
+input,#filters select{width:100%;font-weight:400}
+code{display:block;overflow-wrap:anywhere;margin-top:12px;font-size:13px}
+details small{display:block;margin-top:10px}
+#filters{display:flex;gap:14px;flex-wrap:wrap;margin:22px 0 8px}
+#filters label{flex:1 1 220px}
+#filters input,#filters select{margin-top:6px}
 ol{padding-left:2em}
-:focus-visible{outline:3px solid #155abc;outline-offset:3px}
+li{overflow-wrap:anywhere;padding:14px 0;border-bottom:1px solid var(--line);font-weight:600}
+li p{color:#834600;font-size:14px;font-weight:400}
+:focus-visible{outline:3px solid #1764c7;outline-offset:3px}
+@media(max-width:800px){
+#guide{grid-template-columns:1fr;gap:20px;margin:26px 0}
+.drop{flex-basis:100%}
+header{font-size:17px;gap:8px;min-height:64px}
+section{padding:32px 5%}
+}
+@media(max-width:640px){
+header{font-size:clamp(13px,4vw,18px);gap:6px}
+header>svg{width:28px}
+header small{font-size:10px;padding:2px 5px}
+.privacy,.active h1{display:none}
+section{text-align:center;padding:22px 14px;border-radius:18px}
+#art{position:static;transform:none;margin:-10px auto 0;width:180px}
+.intro{max-width:100%;font-size:14px;margin-bottom:18px}
+h1{font-size:clamp(20px,5.8vw,27px);margin:8px 0}
+section .row{justify-content:center}
+main.active section{justify-content:center;padding:10px}
+
+#coverage{grid-template-columns:1fr;gap:8px;padding:12px 0}
+#coverage div{display:flex;justify-content:space-between;align-items:center;padding:0;gap:6px}
+#coverage div+div{border:none}
+dd{font-size:16px}
+h2{font-size:18px}
+#verdict,#check{padding:14px}
+input,select{font-size:16px}
+details button,#source{width:100%}
+}
 </style>
-<nav><header><svg viewBox="0 0 26 30" aria-hidden="true"><path d="M13 2L24 6V14Q24 22 13 28Q2 22 2 14V6Z" fill="none" stroke="#9ce6da" stroke-width="2"/><path d="M8 11H18M8 16H15" stroke="white" stroke-width="2"/></svg>UnityPackageSecurityGuard<span>ローカル検査　/　試作版</span></header></nav>
+<nav><header>
+<svg width="36" height="40" viewBox="0 0 36 40" aria-hidden="true"><path fill="#006c64" d="M18 1 34 7V18Q34 31 18 39Q2 31 2 18V7Z"/><path fill="none" stroke="#9bffe6" stroke-width="2" d="m9 14 9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10"/></svg>
+<span>UnityPackage<b>SecurityGuard</b></span><small>試作版</small>
+<span class="privacy"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v4"/></svg>端末内で検査</span>
+</header></nav>
 <main>
-<h1>Unityに取り込む前に確認</h1>
-<p>スクリプトや設定を調べ、確認が必要なファイルをまとめます。</p>
 <section>
+<svg id="art" viewBox="0 0 420 350" aria-hidden="true">
+<defs>
+<linearGradient id="left" x2="1" y2="1"><stop stop-color="#289eaa"/><stop offset="1" stop-color="#105466"/></linearGradient>
+<linearGradient id="right" x2="0" y2="1"><stop stop-color="#117785"/><stop offset="1" stop-color="#0e354b"/></linearGradient>
+<linearGradient id="top" x2="1" y2="1"><stop stop-color="#b2ffec"/><stop offset="1" stop-color="#38b9b3"/></linearGradient>
+<filter id="glow" x="-50%" width="200%" y="-80%" height="260%"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<g fill="none" stroke="#57e4dc" stroke-linejoin="round">
+<path opacity=".3" stroke-dasharray="5 5" d="m210 127 178 99-178 99L32 226Z"/>
+<path opacity=".6" fill="#0b394b" d="m210 142 150 82v11l-150 82-150-82v-11Z"/>
+<path fill="#154d60" d="m210 142 150 82-150 82-150-82Z"/>
+<path opacity=".4" d="m210 158 120 66-120 66-120-66Z"/>
+<g stroke="#94f6ec" stroke-width="1.6">
+<path fill="url(#left)" d="m114 97 96 53v115l-96-54Z"/>
+<path fill="url(#right)" d="m210 150 96-53v114l-96 54Z"/>
+<path fill="url(#top)" d="m114 97 96-53 96 53-96 53Z"/>
+<path fill="#138995" stroke="none" d="m150 77 24-13 96 53-24 13Z"/>
+<path fill="#76e9d8" stroke="none" d="m246 130 24-13v42l-12-1-12 14Z"/>
+<path d="m136 178 38 21m-38-9 24 13" stroke-width="5"/>
+</g>
+<path d="m78 151 132 73 132-73" filter="url(#glow)" stroke="#4affce" stroke-width="12"/>
+<path d="m78 151 132 73 132-73-36-20v25l-96 53-96-53v-25Z" fill="#50ffcd" fill-opacity=".24" stroke="#8affdf"/>
+<path d="m78 151 132 73 132-73" stroke="#cbfff1" stroke-width="2.5"/>
+<path d="M86 111V71h40m168 0h40v40M86 196v40h40m168 0h40v-40" stroke-width="3" stroke-linecap="round"/>
+<path d="M52 105h14m-7-7v14m293 85h14m-7-7v14M282 30h10m-5-5v10"/>
+</g></svg>
+<div class="kicker">PACKAGE SCAN</div>
+<h1>Unityに取り込む前に確認</h1>
+<p class="intro">パッケージ内のスクリプトや設定を調べ、<br>確認が必要なファイルをまとめます。</p>
 <input id="file" type="file" accept=".unitypackage" hidden>
-<button id="choose">ファイルを選択</button>
-<p>または .unitypackage をここにドロップ</p>
-<small>上限 128 MiB ・ 外部送信なし ・ 元ファイルは変更しません</small>
+<div class="row">
+<button id="choose"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V5h7l3 3h8v4M3 19l3-8h17l-3 8Z"/></svg>ファイルを選択</button>
+<span class="drop">またはここにドロップ</span>
+</div>
+<small>.unitypackage　/　最大 128 MiB</small>
 </section>
+<aside id="guide">
+<div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4M6 8h12M6 12h7"/></svg><h3>外部送信なし</h3><p>この端末内だけで検査します。</p></div>
+<div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M5 2h9l5 5v15H5Zm8 0v6h6M8 12h8m-8 4h6"/></svg><h3>読み取り専用</h3><p>ファイルの変更や実行はしません。</p></div>
+<div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7M7 10h6m-3-3v6"/></svg><h3>理由を確認</h3><p>ファイル別に注意点を表示します。</p></div>
+</aside>
+<div id="activity">
 <div id="status" role="status"></div>
+<button id="cancel" hidden>中止</button><button id="retry" hidden>再検査</button>
 <progress hidden max="100" aria-label="入力の読み取り"></progress>
-<div class="row"><button id="cancel" hidden>中止</button><button id="retry" hidden>再検査</button></div>
+</div>
 <article hidden>
-<h2></h2><p id="reason"></p>
+<div id="verdict" role="status"><h2></h2><p id="reason"></p></div>
 <dl id="coverage">
 <div><dt>C#本文を読めた件数</dt><dd id="scripts"></dd></div>
 <div><dt>管理情報なし・未解析</dt><dd id="metadata"></dd></div>
@@ -107,7 +210,7 @@ ol{padding-left:2em}
 <ol></ol><button id="more">次の100件を表示</button>
 </details>
 </article>
-<footer>簡易検査では安全性を保証できません。この画面からUnityを起動することはありません。</footer>
+<footer><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v2"/></svg>簡易検査では安全性を保証できません。この画面からUnityを起動することはありません。</footer>
 </main>
 <script src="inventory.js"></script>
 <script>
@@ -148,12 +251,22 @@ query.oninput = scope.onchange = filterRows;
 choose.onclick = () => input.click();
 input.onchange = () => { run(input.files[0]); input.value = ''; };
 retry.onclick = () => run(previous);
-document.ondragover = e => e.preventDefault();
+const dropZone = get('section');
+document.ondragover = e => {
+  e.preventDefault();
+  if (!choose.disabled && e.dataTransfer.types.includes('Files')) dropZone.classList.add('drag');
+};
+document.ondragleave = e => {
+  if (!e.relatedTarget) dropZone.classList.remove('drag');
+};
 document.ondrop = e => {
+  dropZone.classList.remove('drag');
   e.preventDefault();
   if (choose.disabled) return;
   if (e.dataTransfer.files.length === 1) run(e.dataTransfer.files[0]);
   else {
+    get('main').classList.remove('active');
+    get('#activity').classList.add('error');
     panel.hidden = retry.hidden = true;
     statusLine.textContent = 'ファイルを1つ選択してください。';
   }
@@ -254,6 +367,8 @@ function inspect(file) {
 
 async function run(file) {
   if (!file || choose.disabled) return;
+  get('main').classList.add('active');
+  get('#activity').classList.remove('error');
   previous = file;
   result = rows = ordered = null;
   query.value = expected.value = '';
@@ -271,6 +386,7 @@ async function run(file) {
     show(await inspect(file));
     statusLine.textContent = file.name + '　全 ' + result.assets.length + ' 件';
   } catch (error) {
+    get('#activity').classList.add('error');
     statusLine.textContent = '未判定　' + error.message;
   } finally {
     choose.disabled = retry.hidden = false;
