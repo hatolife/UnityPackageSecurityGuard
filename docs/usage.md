@@ -6,7 +6,7 @@ Unityに取り込む前に、ダウンロードした `.unitypackage` の中身�
 
 ## 1. Windows版を開く
 
-[GitHub Releases](https://github.com/hatolife/UnityPackageSecurityGuard/releases) で最新のWindows試作版を開き、**Assets** から次のどちらかを選びます。Windows 10/11の64ビット（x64）向けです。Node.jsや.NET SDKの導入は不要です。
+[GitHub Releases](https://github.com/hatolife/UnityPackageSecurityGuard/releases) でタグが `UnityPackageSecurityGuard.v0.0.1.` で始まる試作版のうち末尾の日時が最も新しいものを開き、**Assets** から次のどちらかを選びます。Windows 10/11の64ビット（x64）向けです。Node.jsや.NET SDKの導入は不要です。
 
 ZIPを右クリックして「すべて展開」を選び、展開したフォルダーを開きます。
 
