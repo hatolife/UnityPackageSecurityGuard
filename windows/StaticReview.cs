@@ -88,6 +88,18 @@ internal sealed class StaticReview
         return member == null ? null : model.GetDeclaredSymbol(member);
     }
 
+    // Reject extreme nesting before recursive semantic analysis can exhaust the stack.
+    static void CheckDepth(SyntaxNode root)
+    {
+        var pending = new Stack<(SyntaxNode Node, int Depth)>();
+        pending.Push((root, 0));
+        while (pending.TryPop(out var item))
+        {
+            if (item.Depth > 1000) throw new InvalidDataException();
+            foreach (var child in item.Node.ChildNodes()) pending.Push((child, item.Depth + 1));
+        }
+    }
+
     string Script(byte[] bytes)
     {
         var text = new UTF8Encoding(false, true).GetString(bytes);
@@ -97,6 +109,7 @@ internal sealed class StaticReview
             "UNITY_2019_1_OR_NEWER", "UNITY_2019_4_OR_NEWER", "UNITY_2020_1_OR_NEWER", "UNITY_2021_1_OR_NEWER", "UNITY_2022_1_OR_NEWER",
             "UNITY_2022_3_OR_NEWER", "VRC_SDK_VRCSDK3", "NET_4_6", "CSHARP_7_3_OR_NEWER" }));
         var root = tree.GetRoot();
+        CheckDepth(root);
         if (root.ContainsDiagnostics) Add("SYNTAX", "構文上の診断があります。");
         if (root.DescendantTrivia().Any(t => t.IsKind(SyntaxKind.DisabledTextTrivia)))
             Add("SYNTAX", "コンパイル条件により確認していない部分があります。");

@@ -115,6 +115,12 @@ const broken = {
 for (const [name, [kind, input]] of Object.entries(broken))
   test('解析の失敗 ' + name, options, () => assert.equal(review(kind, input).ok, false));
 test('解析の失敗 深い入れ子でも終了する', options, () => {
-  const result = review('cs', wrap('int x = ' + '('.repeat(20000) + '1' + ')'.repeat(20000) + ';'));
-  assert.ok(!result.ok || result.report.findings.some(f => f.id === 'SYNTAX'));
+  for (const [open, close] of [['(', ')'], ['-', ''], ['!', ''], ['new[]{', '}']]) {
+    const result = review('cs', wrap('object x = ' + open.repeat(20000) + '1' + close.repeat(20000) + ';'));
+    assert.ok(!result.ok || result.report.findings.some(f => f.id === 'SYNTAX'));
+    assert.ok(result.ms < 8000, open + ' ' + result.ms);
+  }
+});
+test('C# 深さの上限内は解析する', options, () => {
+  reasons('cs', wrap('int x = ' + '('.repeat(400) + '1' + ')'.repeat(400) + ';'));
 });
