@@ -2,12 +2,13 @@
 
 ## 作業方針
 
-- README.mdおよびdocs/requirements.md、docs/security.md、docs/research.md、docs/architecture.md、docs/roadmap.mdを確認してから作業する。
+- README.mdおよびdocs/requirements.md、docs/security.md、docs/research.md、docs/architecture.md、docs/roadmap.md、docs/user-experience.md、docs/binary-analysis.mdを確認してから作業する。
 - ユーザーの指示を優先し、未確定の技術や提案を確定済みとして扱わない。重要な設計判断・変更理由は文書化する。
 - 必要最小限の変更を行い、無関係なリファクタリングや先行実装を避ける。
 - 原則としてmainに直接コミットし、PRを通常の作業フローにしない。小さな意味のある作業単位でコミット・pushし、不要になった作業ブランチは削除する。ただし既存の利用者変更を無断で削除しない。
 - テスト可能な変更には回帰試験を追加する。実行できなかった試験、未完了作業、制約を報告する。
-- 実装言語、ライセンス、GUI等はM0の結果を受けて決定する。
+- 実装言語、ライセンス、GUI等はM0の結果を受けて決定する。既存解析技術を積極的に評価し、独自実装に固執しない。
+- 主利用者はプログラムが全く分からない人。一般向け画面に専門用語、スコア、コード、解析器設定を既定表示しない。判定と推奨行動を優先し、理由・技術詳細は任意展開。未解析を安全と表示しない。
 
 ## セキュリティ
 
