@@ -34,7 +34,11 @@ async function one(file, cancelAfter) {
   if (cancelAfter !== undefined) setTimeout(() => { canceled = performance.now(); abort.abort(); }, cancelAfter);
   const start = performance.now();
   let verdict;
-  try { verdict = (await inventory(blob, undefined, abort.signal)).verdict; } catch { verdict = '未判定'; }
+  try { verdict = (await inventory(blob, undefined, abort.signal)).verdict; }
+  catch (error) {
+    if (!abort.signal.aborted) throw error;
+    verdict = '未判定';
+  }
   const end = performance.now();
   return {verdict, ms:Math.round(end - start), peakMiB:peakMiB(),
     cancelMs:canceled && verdict === '未判定' ? Math.round(end - canceled) : undefined};
@@ -63,11 +67,10 @@ async function accuracy() {
       if (!item.expect.every(rule => ids.includes(rule))) missed.push(item.name);
     }
     assets += report.assets.length;
-    incomplete += report.assets.filter(a => a.analysis && a.analysis.status !== '部分解析' ||
-      a.findings.some(f => ['NO_TEXT','NO_META_TEXT','UNSUPPORTED'].includes(f.id))).length;
+    incomplete += report.inspection.incomplete;
   }
   return {missRate:missed.length / risky, missed, risky, falseAlarmRate:extra.length / clean, extra, clean,
-    incompleteRate:incomplete / assets, assets};
+    incompleteRate:incomplete / assets, incomplete, assets};
 }
 
 async function main() {
@@ -78,7 +81,7 @@ async function main() {
     fs.mkdirSync(args[1], {recursive:true});
     for (const item of cases) fs.writeFileSync(path.join(args[1], item.name + '.unitypackage'), item.data(), {flag:'wx'});
     fs.writeFileSync(path.join(args[1], 'expected.json'), JSON.stringify(cases.map(
-      ({name, clean = false, verdict, expect}) => ({name, clean, verdict, expect})), null, 2), {flag:'wx'});
+      ({name, clean = false, verdict, expect, allow = []}) => ({name, clean, verdict, expect, allow})), null, 2), {flag:'wx'});
     return;
   }
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'upsg-measure-'));
@@ -89,12 +92,20 @@ async function main() {
       const file = path.join(directory, name + '.unitypackage');
       fs.writeFileSync(file, pack(build(), 1));
       const runs = [child(file), child(file), child(file)].sort((a, b) => a.ms - b.ms);
+      const expected = /^(text|items)/.test(name) ? '問題未検出' : '注意';
+      if (runs.some(r => r.verdict !== expected)) throw Error(name + ': 想定した判定と一致しません。');
+      const canceled = child(file, Math.max(1, Math.floor(runs[1].ms / 2)));
       performanceResults[name] = {inputMiB:+(fs.statSync(file).size / MiB).toFixed(1), ...runs[1],
-        cancelMs:child(file, Math.max(1, Math.floor(runs[1].ms / 2))).cancelMs};
+        peakMiB:Math.max(...runs.map(r => r.peakMiB)), cancelMs:canceled.cancelMs ?? null};
       fs.rmSync(file);
     }
+    const results = await accuracy();
     console.log(JSON.stringify({environment:{os:os.version(), cpu:os.cpus()[0]?.model, cores:os.cpus().length,
-      memoryMiB:Math.round(os.totalmem() / MiB), node:process.version}, performance:performanceResults, accuracy:await accuracy()}, null, 2));
+      memoryMiB:Math.round(os.totalmem() / MiB), node:process.version}, performance:performanceResults, accuracy:results}, null, 2));
+    if (results.missed.length || results.extra.length ||
+        Object.values(performanceResults).some(r => r.cancelMs === null)) {
+      throw Error('期待結果の不一致、または中止時間を測定できない項目があります。');
+    }
   } finally { fs.rmSync(directory, {recursive:true, force:true}); }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

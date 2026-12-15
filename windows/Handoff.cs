@@ -56,15 +56,27 @@ internal sealed partial class GuardWindow
     {
         using var dialog = new Form {
             Text = "Unity連携", StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(560, 230), FormBorderStyle = FormBorderStyle.FixedDialog,
-            MinimizeBox = false, MaximizeBox = false, AutoScaleMode = AutoScaleMode.Dpi
+            AutoScaleDimensions = new SizeF(96, 96), AutoScaleMode = AutoScaleMode.Dpi,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false
         };
-        var editor = new TextBox { Left=16, Top=40, Width=430, ReadOnly=true, Text=settings.Editor };
-        var browse = new Button { Left=453, Top=38, Width=85, Text="選択" };
-        var auto = new CheckBox { Left=16, Top=80, AutoSize=true, Checked=settings.Automatic,
-            Text="ファイル引数で起動した場合、問題未検出なら確認なしでUnityを開く" };
-        var quiet = new CheckBox { Left=32, Top=110, AutoSize=true, Enabled=auto.Checked,
-            Checked=settings.Quiet && auto.Checked, Text="検査中は画面を出さず、正常時は通知のみ" };
+        var grid = new TableLayoutPanel {
+            Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(12), ColumnCount = 2
+        };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        void Row(Control control, int row)
+        {
+            grid.Controls.Add(control, 0, row);
+            grid.SetColumnSpan(control, 2);
+        }
+        var editor = new TextBox { Dock=DockStyle.Fill, MinimumSize=new Size(280, 0),
+            AccessibleName="起動するUnity Editor", ReadOnly=true, Text=settings.Editor, TabIndex=1 };
+        var browse = new Button { AutoSize=true, TabIndex=2, Text="選択(&B)" };
+        var auto = new CheckBox { AutoSize=true, TabIndex=3, Checked=settings.Automatic,
+            Text="ファイル引数で起動し、問題未検出なら確認なしでUnityを開く(&A)" };
+        var quiet = new CheckBox { AutoSize=true, TabIndex=4, Enabled=auto.Checked,
+            Checked=settings.Quiet && auto.Checked, Text="検査中は画面を出さず、正常時は通知のみ(&Q)" };
         auto.CheckedChanged += (_, _) => {
             quiet.Enabled = auto.Checked;
             if (!auto.Checked) quiet.Checked = false;
@@ -73,12 +85,19 @@ internal sealed partial class GuardWindow
             using var pick = new OpenFileDialog { Filter="Unity Editor|Unity.exe", Title="Unity.exe を選択" };
             if (pick.ShowDialog(dialog) == DialogResult.OK) editor.Text = pick.FileName;
         };
-        var save = new Button { Left=355, Top=184, Width=85, Text="保存", DialogResult=DialogResult.OK };
-        var cancel = new Button { Left=453, Top=184, Width=85, Text="キャンセル", DialogResult=DialogResult.Cancel };
+        var save = new Button { AutoSize=true, Text="保存(&S)", DialogResult=DialogResult.OK };
+        var cancel = new Button { AutoSize=true, Text="キャンセル", DialogResult=DialogResult.Cancel };
         dialog.CancelButton = cancel;
-        dialog.Controls.AddRange([new Label { Left=16, Top=13, AutoSize=true, Text="起動するUnity Editor（署名を確認します）" },
-            editor,browse,auto,quiet,new Label { Left=16, Top=145, AutoSize=true,
-            Text="注意・危険・失敗時は画面を表示します。Unityでの取り込み確認は残ります。" },save,cancel]);
+        Row(new Label { AutoSize=true, Text="起動するUnity Editor（署名を確認します）" }, 0);
+        grid.Controls.Add(editor, 0, 1);
+        grid.Controls.Add(browse, 1, 1);
+        Row(auto, 2);
+        Row(quiet, 3);
+        Row(new Label { AutoSize=true, Text="注意・危険・失敗時は画面を表示します。\nUnityでの取り込み確認は残ります。" }, 4);
+        var buttons = new FlowLayoutPanel { AutoSize=true, Anchor=AnchorStyles.Right, TabIndex=5 };
+        buttons.Controls.AddRange([save, cancel]);
+        Row(buttons, 5);
+        dialog.Controls.Add(grid);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var next = new Preferences(editor.Text, auto.Checked, quiet.Checked && auto.Checked);
         if (next.Editor.Length != 0 || next.Automatic) Publisher.CheckUnity(next.Editor);
@@ -89,15 +108,15 @@ internal sealed partial class GuardWindow
     void AddCommands()
     {
         var menu = new MenuStrip();
-        menu.Items.Add("Unity連携", null, (_, _) => {
+        menu.Items.Add("Unity連携(&U)", null, (_, _) => {
             try { Configure(); }
             catch (Exception e) { MessageBox.Show(this, e.Message, Product); }
         });
-        menu.Items.Add("更新を検証", null, async (_, _) => {
+        menu.Items.Add("更新を検証(&V)", null, async (_, _) => {
             try { await UpdateInstaller.Verify(this); }
             catch (Exception e) { MessageBox.Show(this, e.Message, "更新を中止しました"); }
         });
-        menu.Items.Add("非公開報告", null, async (_, _) => {
+        menu.Items.Add("非公開報告(&R)", null, async (_, _) => {
             try { await PrivateReport.Open(this); }
             catch (Exception e) { MessageBox.Show(this, e.Message, "報告フォームを開けません"); }
         });

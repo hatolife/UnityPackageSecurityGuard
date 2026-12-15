@@ -23,6 +23,39 @@ test('ルールの説明は全所見に存在する', () => {
   for (const [, id] of used) assert.ok(known.has(id), id);
 });
 
+test('未解析の集計は本文・管理情報・詳細の欠落を1項目にまとめる', async () => {
+  const bytes = pack([
+    ['Assets/Docs/readme.txt', 'text'],
+    ['Assets/no-meta.txt', 'text', null],
+    ['Assets/Script.cs', 'class C {}'],
+    ['Assets/Script2.cs', 'class C {}', null],
+    ['Assets/demo.png', 'example']
+  ]);
+  const scan = async fn => inventory(new Blob([bytes]), undefined, null, fn);
+  const plain = await scan();
+  assert.deepEqual(plain.assets.map(a => a.incomplete), [false,true,true,true,true]);
+  assert.equal(plain.inspection.incomplete, 4);
+  const partial = await scan(async () => ({status:'部分解析', reason:'試験'}));
+  assert.equal(partial.inspection.incomplete, 3);
+  assert.equal(partial.verdict, '注意');
+  assert.equal(partial.complete, false);
+  const failed = await scan(async () => { throw Error(); });
+  assert.equal(failed.inspection.failed, 2);
+  assert.equal(failed.inspection.incomplete, 4);
+  assert.equal(failed.complete, false);
+});
+
+test('確認できない項目のある素材を開封可能にしない', async () => {
+  for (const item of cases) {
+    const report = await inventory(new Blob([item.data()]));
+    assert.equal(report.inspection.incomplete, report.assets.filter(a => a.incomplete).length);
+    if (report.inspection.incomplete) {
+      assert.equal(report.complete, false);
+      assert.notEqual(report.verdict, '問題未検出');
+    }
+  }
+});
+
 // A fixed seed keeps failures reproducible.
 function random(seed) {
   return limit => {

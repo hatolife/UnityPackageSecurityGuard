@@ -108,4 +108,46 @@ $report = node prototype/cli.js --windows $portable $sample | ConvertFrom-Json
 if ($LASTEXITCODE -or $report.inspection.detailed -ne 1 -or $report.verdict -ne '注意') {
     throw 'Integrated CLI review failed'
 }
+# Never run this check against a configured Editor, even for the clean text case.
+if (Test-Path (Join-Path $env:LOCALAPPDATA "$name\settings.json")) {
+    throw 'GUI parity requires a clean test profile'
+}
+$exe = $portable
+$examples = Join-Path $env:RUNNER_TEMP ("upsg-" + [guid]::NewGuid().ToString('N'))
+node prototype/measure.js --export $examples
+if ($LASTEXITCODE) { throw 'Corpus export failed' }
+$cases = Get-Content (Join-Path $examples 'expected.json') -Raw -Encoding utf8 | ConvertFrom-Json
+if (!$cases.Count) { throw 'Empty corpus' }
+$assets = $incomplete = $reviewed = 0
+foreach ($case in $cases) {
+    $file = Join-Path $examples ($case.name + '.unitypackage')
+    $before = (Get-FileHash $file).Hash
+    $result = node prototype/cli.js --windows $portable $file | ConvertFrom-Json
+    if ($LASTEXITCODE -or $result.sha256 -ne $before -or $result.verdict -ne $case.verdict -or
+        $result.inspection.incomplete -ne @($result.assets | Where-Object incomplete).Count) {
+        throw "Windows CLI mismatch: $($case.name)"
+    }
+    $findings = @($result.assets | ForEach-Object { $_.findings } | ForEach-Object { $_.id })
+    foreach ($id in $case.expect) {
+        if ($id -notin $findings) { throw "Missing $id in $($case.name)" }
+    }
+    if ($case.clean) {
+        foreach ($id in $findings) {
+            if ($id -notin $case.expect -and $id -notin $case.allow) { throw "Unexpected $id in $($case.name)" }
+        }
+    }
+    $assets += $result.assets.Count
+    $incomplete += $result.inspection.incomplete
+    $reviewed += $result.inspection.detailed
+    Write-Host "Checking $($case.name)"
+    Test-Window ('"' + $file + '"') "$($result.verdict) ($($result.assets.Count))"
+    if ((Get-FileHash $file).Hash -ne $before) { throw 'Input changed' }
+}
+if (!$reviewed) { throw 'No integrated Windows analysis completed' }
+Write-Host "$($cases.Count) Windows GUI/CLI matches; incomplete: $incomplete/$assets, detailed: $reviewed"
+$broken = Join-Path $examples '破損.unitypackage'
+[IO.File]::WriteAllBytes($broken, [byte[]](1,2,3))
+$bad = node prototype/cli.js --windows $portable $broken | ConvertFrom-Json
+if (!$LASTEXITCODE -or $bad.complete -or $bad.verdict -ne '未判定') { throw 'Invalid input was accepted' }
+Test-Window ('"' + $broken + '"') '未判定'
 }

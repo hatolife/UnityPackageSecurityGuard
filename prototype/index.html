@@ -13,7 +13,7 @@
 body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.6 "Segoe UI","Yu Gothic UI","Noto Sans CJK JP",sans-serif}
 main{max-width:720px;margin:auto;padding:20px 24px}
 h1,h2,p,dl,dd{margin:0}
-h1{font-size:14px;font-weight:600;margin-bottom:12px}
+h1{font-size:14px;font-weight:600;margin-bottom:12px;overflow-wrap:anywhere}
 h1 small{font-weight:400;margin-left:6px}
 small,footer,dt,.drop,#limits,#matches,code{color:var(--muted);font-size:12px}
 button,select,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--edge);border-radius:6px;min-width:0;max-width:100%;padding:5px 12px}
@@ -35,6 +35,8 @@ section.drag:after{content:"ここにドロップ";position:fixed;inset:8px;z-in
 .active #activity{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
 .active #status{flex:1;min-width:0;margin:0;font-weight:600}
 .active button{flex:none}
+@media(forced-colors:active){:focus-visible{outline-color:Highlight}#verdict{border:2px solid CanvasText}}
+#verdict:focus-visible{outline-offset:0}
 .active #choose{background:var(--bg);border-color:var(--edge);color:var(--ink);font-weight:400}
 .active #choose:hover{background:var(--soft);opacity:1}
 progress{display:block;width:100%;height:4px;margin-top:12px;accent-color:var(--ink)}
@@ -44,7 +46,7 @@ article{margin-top:12px}
 h2{font-size:16px;line-height:1.5}
 .warn h2,li p{color:var(--warn)}
 #coverage{display:flex;flex-wrap:wrap;gap:4px 24px;margin:12px 0}
-#coverage div{display:flex;align-items:baseline;gap:8px}
+#coverage div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;max-width:100%}
 dd{font-weight:600;font-variant-numeric:tabular-nums}
 #origin{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:12px}
 #advice{flex-basis:100%}
@@ -84,18 +86,19 @@ input,select,#check input,#filters :is(input,select){font-size:16px}
 <section>
 <input id="file" type="file" accept=".unitypackage" hidden>
 <div id="activity">
-<div id="status" role="status"></div>
-<button id="cancel" hidden>中止</button><button id="retry" hidden>再検査</button>
+<div id="status" role="status" aria-atomic="true" tabindex="-1"></div>
+<button id="cancel" aria-keyshortcuts="Escape" hidden>中止</button><button id="retry" hidden>再検査</button>
 </div>
 <button id="choose">ファイルを選択</button>
 <p class="drop">またはここにドロップ（.unitypackage、最大 128 MiB）<br>この端末内だけで検査し、ファイルは変更しません。</p>
 </section>
 <progress hidden max="100" aria-label="入力の読み取り"></progress>
 <article hidden>
-<div id="verdict" role="status"><h2></h2><p id="reason"></p></div>
+<div id="verdict" role="region" aria-labelledby="outcome" aria-describedby="reason" tabindex="-1"><h2 id="outcome"></h2><p id="reason"></p></div>
 <dl id="coverage">
 <div><dt>C#本文を読めた件数</dt><dd id="scripts"></dd></div>
 <div><dt>管理情報なし・未解析</dt><dd id="metadata"></dd></div>
+<div><dt>確認できない項目</dt><dd id="incomplete"></dd></div>
 <div><dt>実行形式の候補</dt><dd id="binary"></dd></div>
 </dl>
 <div id="origin" hidden>
@@ -128,7 +131,7 @@ input,select,#check input,#filters :is(input,select){font-size:16px}
 <label>表示対象<select id="scope">
 <option value="all">すべて</option>
 <option value="flagged">注意のある項目</option>
-<option value="skipped">未解析・管理情報なし</option>
+<option value="skipped">確認できない項目</option>
 <option value="scripts">C#スクリプト</option>
 <option value="binary">実行形式の候補</option>
 </select></label>
@@ -160,12 +163,12 @@ expected.oninput = () => {
 function filterRows() {
   const term = query.value.trim().normalize().toLowerCase();
   const groups = {
-    skipped: ['NO_TEXT','NO_META_TEXT','META','BINARY','MISSING','UNSUPPORTED','INVALID_CONFIG','UNRESOLVED','TEXT_BINARY','SHELL','LIMIT'],
     scripts: ['CS'], binary: ['BINARY']
   };
   const group = groups[scope.value];
   rows = ordered.filter(item => {
     if (scope.value === 'flagged' && !item.findings.length) return false;
+    if (scope.value === 'skipped' && !item.incomplete) return false;
     if (group && !item.findings.some(f => group.includes(f.id))) return false;
     return !term || item.path.normalize().toLowerCase().includes(term) ||
       item.findings.some(f => (f.id + ' ' + f.reason).toLowerCase().includes(term));
@@ -178,6 +181,11 @@ query.oninput = scope.onchange = filterRows;
 choose.onclick = () => input.click();
 input.onchange = () => { run(input.files[0]); input.value = ''; };
 retry.onclick = () => run(previous);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.isComposing || cancel.hidden || !cancel.onclick) return;
+  e.preventDefault();
+  cancel.click();
+});
 const dropZone = get('section');
 document.ondragover = e => {
   e.preventDefault();
@@ -250,12 +258,16 @@ function show(report) {
   get('#scripts').textContent = coverage.scripts ?
     coverage.scriptsRead + ' / ' + coverage.scripts + ' 件' : '対象なし';
   get('#metadata').textContent = coverage.metadataSkipped + ' 件';
+  get('#incomplete').textContent = report.inspection.incomplete + ' 件';
   get('#binary').textContent = coverage.binaryCandidates + ' 件';
   const rank = a => a.findings.some(f => f.severity === 'danger') ? 1000 : a.findings.length;
   ordered = [...report.assets].sort((a,b) => rank(b) - rank(a));
   const critical = ordered[0].findings.find(f => f.severity === 'danger');
   get('#reason').textContent = critical ? critical.reason + ' 取り込まないでください。誤検知と思われる場合は、詳細の報告用メモを保存し、更新版で再検査してください。' : warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
     '対応するテキストとフォルダーの検査で問題は見つかりませんでした。安全性を保証するものではありません。';
+  if (report.verdict === '注意') {
+    get('#reason').textContent += ' この画面からはUnityを開きません。入手元と作者の説明を確認してください。';
+  }
   get('#origin').hidden = report.verdict !== '注意';
   get('#limits').textContent = report.limitations;
   get('code').textContent = 'SHA-256  ' + report.sha256;
@@ -358,6 +370,7 @@ async function run(file) {
   source.value = '';
   source.onchange();
   statusLine.textContent = file.name + ' を検査中…';
+  cancel.focus();
   try {
     show(await inspect(file));
     document.title = 'UnityPackageSecurityGuard | ' + result.verdict + ' (' + result.assets.length + ')';
@@ -369,6 +382,7 @@ async function run(file) {
   } finally {
     choose.disabled = retry.hidden = false;
     bar.hidden = cancel.hidden = true;
+    (panel.hidden ? statusLine : get('#verdict')).focus();
   }
 }
 </script>

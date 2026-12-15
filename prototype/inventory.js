@@ -402,7 +402,14 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       }
     }
     cancel?.throwIfAborted();
-    const complete = assets.every(a => a.checked);
+    // One count per asset even if both metadata and detailed analysis are missing.
+    const missing = new Set(['NO_TEXT','NO_META_TEXT','META','MISSING','UNSUPPORTED','INVALID_CONFIG',
+      'UNRESOLVED','TEXT_BINARY','SHELL','LIMIT','LEGACY','EXTRA','MAGIC']);
+    for (const asset of assets) {
+      asset.incomplete = !!(asset.analysis && asset.analysis.status !== '部分解析') ||
+        asset.findings.some(f => missing.has(f.id));
+    }
+    const complete = assets.every(a => a.checked && !a.incomplete);
     const danger = assets.some(a => a.findings.some(f => f.severity === 'danger'));
     const flagged = assets.filter(a => a.findings.length).length;
     const countRule = (...ids) => assets.filter(a => a.findings.some(f => ids.includes(f.id))).length;
@@ -419,6 +426,7 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       schema: 2, engine: 'portable-2' + (analyze ? '+windows-2' : ''), rules: 'rules-2', policy: 'data-1', database: null,
       sha256, flagged, coverage, ruleInfo: details, assets,
       inspection: {inputBytes:file.size, expandedBytes:expanded, tarEntries:count,
+        incomplete:assets.filter(a => a.incomplete).length,
         detailed:assets.filter(a => a.analysis?.status === '部分解析').length,
         failed:assets.filter(a => a.analysis?.status === '失敗').length,
         skipped:assets.filter(a => a.analysis?.status === '未解析').length},

@@ -29,13 +29,35 @@ internal static class UpdateInstaller
         catch (OperationCanceledException) { process.Kill(); throw new TimeoutException("署名の確認がタイムアウトしました。"); }
         if (process.ExitCode != 0) throw new InvalidDataException("公式ビルドの署名を確認できません。接続とGitHub CLIの設定を確認してください。");
         if (owner.IsDisposed || MessageBox.Show(owner, "公式ビルドの署名を確認しました。MSIを開きますか？ 更新中は画面を閉じます。",
-            "更新", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            "更新", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         var install = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"msiexec.exe")) { UseShellExecute=false };
         install.ArgumentList.Add("/i");
         install.ArgumentList.Add(pick.FileName);
         using var installer = Process.Start(install)!;
         owner.Hide();
-        await installer.WaitForExitAsync();
-        owner.Close();
+        try
+        {
+            await installer.WaitForExitAsync();
+            if (owner.IsDisposed) return;
+            switch (installer.ExitCode)
+            {
+                case 0:
+                    owner.Close();
+                    return;
+                case 1641:
+                case 3010:
+                    MessageBox.Show(owner, "更新を完了するにはWindowsの再起動が必要です。", "更新");
+                    owner.Close();
+                    return;
+                case 1602:
+                    return; // The operator canceled setup.
+                default:
+                    throw new InvalidOperationException($"更新に失敗しました（Windows Installer: {installer.ExitCode}）。");
+            }
+        }
+        finally
+        {
+            if (!owner.IsDisposed) owner.Show();
+        }
     }
 }
