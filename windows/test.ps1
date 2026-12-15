@@ -128,12 +128,13 @@ foreach ($case in $cases) {
         throw "Windows CLI mismatch: $($case.name)"
     }
     $findings = @($result.assets | ForEach-Object { $_.findings } | ForEach-Object { $_.id })
-    foreach ($id in $case.expect) {
+    $required = @($case.expect) + @($case.windowsExpect)
+    foreach ($id in $required) {
         if ($id -notin $findings) { throw "Missing $id in $($case.name)" }
     }
     if ($case.clean) {
         foreach ($id in $findings) {
-            if ($id -notin $case.expect -and $id -notin $case.allow) { throw "Unexpected $id in $($case.name)" }
+            if ($id -notin $required -and $id -notin $case.allow) { throw "Unexpected $id in $($case.name)" }
         }
     }
     $assets += $result.assets.Count

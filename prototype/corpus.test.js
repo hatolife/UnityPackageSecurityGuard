@@ -39,6 +39,12 @@ test('未解析の集計は本文・管理情報・詳細の欠落を1項目に�
   assert.equal(partial.inspection.incomplete, 3);
   assert.equal(partial.verdict, '注意');
   assert.equal(partial.complete, false);
+  for (const id of ['UNRESOLVED_CALL','SYNTAX','LIMIT']) {
+    const limited = await scan(async () => ({status:'部分解析', findings:[{id, reason:'試験'}]}));
+    assert.equal(limited.inspection.incomplete, 4);
+    assert.equal(limited.verdict, '注意');
+    assert.equal(limited.complete, false);
+  }
   const failed = await scan(async () => { throw Error(); });
   assert.equal(failed.inspection.failed, 2);
   assert.equal(failed.inspection.incomplete, 4);

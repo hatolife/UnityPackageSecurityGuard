@@ -16,6 +16,8 @@
 - `python3 prototype/test_browser.py`（Python Playwright、Chromium 156。必要に応じて `UPSG_CHROMIUM` を指定）: オフラインの単体HTMLとCLIのJSONが全29素材で一致。320/760 CSS px、明暗・強制色、フォーカス、中止・再検査・破損入力、未解析の絞り込み、元ファイル保持を確認。実際の読み上げ・利用者評価とは区別する。
 - `node prototype/measure.js`: 合成素材の検出漏れ0/24、誤検出0/5、詳細解析なしの未解析23/30項目。120 MiB入力は中央値1,066 ms・最大401 MiB・中止2 ms、480 MiB展開は1,633 ms・87 MiB・2 ms。Xeon Platinum 8573C（9 vCPU、9,967 MiB）、3回の参考値であり、基準PCでの合否ではない。
 
+- Windows版では、Unity参照を持たない静的解析器が `transform.Rotate` / `Debug.Log` の解決不能を報告することも必須とする。APIの誤認や見落としは許容しない。未解決の呼び出し・構文診断は未解析件数に含む。
+
 ## 実機で残る確認
 
 - Windows 10/11で既定アプリを選択し、空白・日本語を含むパスをダブルクリックする。100/150/200%表示、異なるDPIの画面間の移動、Tab順・読み上げ・ボタンの欠けを確認する。

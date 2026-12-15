@@ -47,8 +47,9 @@ const code = body => 'using UnityEngine;\npublic class Example {\n  void Run() {
 const cases = [
   {name:'clean-text', clean:true, verdict:'問題未検出', expect:[], assets:[['Assets/Docs',null],['Assets/Docs/readme.txt','説明\n']]},
   {name:'clean-image', clean:true, verdict:'注意', expect:[], allow:['UNSUPPORTED'], assets:[['Assets/a.png',png]]},
-  {name:'clean-script', clean:true, verdict:'注意', expect:['CS'], allow:[], assets:[['Assets/A.cs',code('transform.Rotate(0, 1, 0);')]]},
-  {name:'clean-comment', clean:true, verdict:'注意', expect:['CS'], allow:[], assets:[['Assets/A.cs',code('// Process.Start\n    Debug.Log("HttpClient");')]]},
+  // The packaged Roslyn worker has no Unity references. Require the unresolved call, not a capability.
+  {name:'clean-script', clean:true, verdict:'注意', expect:['CS'], windowsExpect:['UNRESOLVED_CALL'], assets:[['Assets/A.cs',code('transform.Rotate(0, 1, 0);')]]},
+  {name:'clean-comment', clean:true, verdict:'注意', expect:['CS'], windowsExpect:['UNRESOLVED_CALL'], assets:[['Assets/A.cs',code('// Process.Start\n    Debug.Log("HttpClient");')]]},
   {name:'clean-asmdef', clean:true, verdict:'注意', expect:['BUILD'], allow:[], assets:[['Assets/A.asmdef','{"name":"A"}']]},
   {name:'hook', verdict:'注意', expect:['HOOK'], assets:[['Assets/A.cs','[UnityEditor.InitializeOnLoad] class A { static A() {} }']]},
   {name:'hook-reload', verdict:'注意', expect:['HOOK'], assets:[['Assets/A.cs','class A { [UnityEditor.Callbacks.DidReloadScripts] static void F() {} }']]},

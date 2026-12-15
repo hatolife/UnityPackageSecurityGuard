@@ -81,7 +81,8 @@ async function main() {
     fs.mkdirSync(args[1], {recursive:true});
     for (const item of cases) fs.writeFileSync(path.join(args[1], item.name + '.unitypackage'), item.data(), {flag:'wx'});
     fs.writeFileSync(path.join(args[1], 'expected.json'), JSON.stringify(cases.map(
-      ({name, clean = false, verdict, expect, allow = []}) => ({name, clean, verdict, expect, allow})), null, 2), {flag:'wx'});
+      ({name, clean = false, verdict, expect, windowsExpect = [], allow = []}) =>
+        ({name, clean, verdict, expect, windowsExpect, allow})), null, 2), {flag:'wx'});
     return;
   }
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'upsg-measure-'));

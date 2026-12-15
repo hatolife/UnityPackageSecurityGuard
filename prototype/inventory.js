@@ -404,7 +404,7 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     cancel?.throwIfAborted();
     // One count per asset even if both metadata and detailed analysis are missing.
     const missing = new Set(['NO_TEXT','NO_META_TEXT','META','MISSING','UNSUPPORTED','INVALID_CONFIG',
-      'UNRESOLVED','TEXT_BINARY','SHELL','LIMIT','LEGACY','EXTRA','MAGIC']);
+      'UNRESOLVED','UNRESOLVED_CALL','SYNTAX','TEXT_BINARY','SHELL','LIMIT','LEGACY','EXTRA','MAGIC']);
     for (const asset of assets) {
       asset.incomplete = !!(asset.analysis && asset.analysis.status !== '部分解析') ||
         asset.findings.some(f => missing.has(f.id));
