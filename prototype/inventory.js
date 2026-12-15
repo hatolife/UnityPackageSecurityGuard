@@ -40,6 +40,8 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     NO_TEXT: ['高', '条件なし', '不明', '本文は未解析'],
     MISSING: ['高', '条件なし', '不明', '本体がない'],
     UNSUPPORTED: ['高', '条件なし', '不明', '内容は未解析'],
+    LEGACY: ['高', 'Unityへの取り込み時', 'プロジェクト', '旧形式の管理情報は未解析'],
+    EXTRA: ['高', '条件なし', '不明', '形式と大きさだけを確認'],
     SYNTAX: ['中', '条件なし', '不明', '読み取れない構文を含む'],
     LIMIT: ['高', '条件なし', '不明', '上限を超えた所見は省略'],
     UNRESOLVED_CALL: ['低', '該当する処理が呼ばれた時', '不明', '外部の型は未解決'],
@@ -102,7 +104,7 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     }
     const folders = path.split('/').slice(0, -1);
     if (path.split('/').some(part => part.startsWith('.')) || folders.some(part => part.endsWith('~')))
-      note('HIDDEN', 'Unityやファイル一覧で表示されない場所にあります。');
+      note('HIDDEN', 'Unityや端末の一覧で表示されない場所にあります。');
     if ((isScript || binary) && folders.some(part => /^[!~#]/.test(part)))
       note('ORDER', '一覧の先頭に並ぶ名前のフォルダーにコードがあります。');
     if (/\.(txt|md|json|xml|csv|ya?ml)$/.test(path) && hasBody && !binary && item.notText)
@@ -147,7 +149,9 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     const plain = !item.folder && /\.(txt|md)$/.test(path) && text !== undefined &&
       !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text);
     const checked = simpleMeta && (plain || (item.folder && !hasBody)) &&
-      !Object.hasOwn(item.files, 'preview.png') && !findings.length;
+      !Object.hasOwn(item.files, 'preview.png') && !findings.length && !item.legacy && !item.ignored;
+    if (item.legacy) note('LEGACY', '古いUnityの形式です。管理情報の一部は未解析です。');
+    if (item.ignored) note('EXTRA', 'Unityが使わない付随データがあります。内容は確認していません。');
     if (!checked && !findings.length) note('UNSUPPORTED', 'データ形式または管理情報に未確認の項目があります。');
     return {guid:item.guid, path:item.path, files:item.files, findings, checked};
   };
@@ -183,7 +187,8 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
   const assemblies = new Set();
   const decoder = new TextDecoder('utf-8', {fatal: true});
   const invalid = () => { throw Error('破損または未対応のUnityPackage形式です。'); };
-  let expanded = 0, consumed = 0, count = 0, zeros = 0;
+  let expanded = 0, consumed = 0, count = 0, zeros = 0, extended = false;
+  const ignored = [];
   const meter = new TransformStream({
     transform(chunk, controller) {
       consumed += chunk.length;
@@ -231,7 +236,7 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     for (;;) {
       const h = await read(512);
       if (!h) break;
-      if (!h.some(Boolean)) { zeros++; continue; }
+      if (!h.some(Boolean)) { if (extended) invalid(); zeros++; continue; }
       if (zeros || ++count > 20000) invalid();
       function field(start, end) {
         return decoder.decode(h.subarray(start, end)).trimEnd().replace(/\0+$/, '');
@@ -246,9 +251,40 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       if (checksum !== octal(148, 156) || h.slice(345, 500).some(Boolean)) invalid();
       const size = octal(124, 136);
       const name = field(0, 100).replace(/^\.\//, '');
+      // PAX records may carry ownership or times. Overrides of names or sizes could be read differently by Unity.
+      if (h[156] === 120) {
+        if (extended || !size || size > 65535 || !/^(?:[a-f0-9]{32}\/)?PaxHeaders?(?:\.\d+)?\//i.test(name)) invalid();
+        const records = await read(size);
+        for (let at = 0; at < size;) {
+          const space = records.indexOf(32, at);
+          const digits = space < 0 ? '' : decoder.decode(records.subarray(at, space));
+          const end = at + Number(digits);
+          const equals = records.indexOf(61, space);
+          // Attribute values may be binary. Only the key decides whether the record is harmless.
+          if (!/^[1-9]\d{0,4}$/.test(digits) || end > size || equals < 0 || equals >= end || records[end - 1] !== 10 ||
+              !/^(?:[ug]id|[ug]name|[mac]time|SCHILY\.(?:dev|ino|nlink)|LIBARCHIVE\.creationtime|(?:SCHILY|LIBARCHIVE)\.xattr\.[\w.#-]+)$/.test(
+                decoder.decode(records.subarray(space + 1, equals)))) invalid();
+          at = end;
+        }
+        await read((512 - size % 512) % 512, false);
+        extended = true;
+        continue;
+      }
+      extended = false;
       if (h[156] === 53 && !size && /^([a-f0-9]{32}\/?)?$/i.test(name)) continue;
-      const match = /^([a-f0-9]{32})\/(pathname|asset|asset\.meta|preview\.png)$/i.exec(name);
-      if (!match || ![0, 48].includes(h[156])) invalid();
+      if (![0, 48].includes(h[156])) invalid();
+      // macOS sidecars and the store icon are not imported. Accept only their own formats and keep the result at caution.
+      const sidecar = /^(?:\._\.|\._([a-f0-9]{32})|([a-f0-9]{32})\/\._(?:pathname|asset|asset\.meta|metaData|preview\.png))$/i.exec(name);
+      if (sidecar || name === '.icon.png') {
+        if (size < 8 || size > (sidecar ? 65536 : MiB)) invalid();
+        const head = hex((await read(size)).subarray(0, 8));
+        if (!head.startsWith(sidecar ? '00051607' : '89504e470d0a1a0a')) invalid();
+        await read((512 - size % 512) % 512, false);
+        ignored.push((sidecar?.[1] ?? sidecar?.[2])?.toLowerCase());
+        continue;
+      }
+      const match = /^([a-f0-9]{32})\/(pathname|asset|asset\.meta|metaData|preview\.png)$/i.exec(name);
+      if (!match) invalid();
       const [, guid, kind] = match.map(s => s.toLowerCase());
       const item = entries.get(guid) ?? {guid, files: {}};
       if (Object.hasOwn(item.files, kind)) invalid();
@@ -256,7 +292,11 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       item.files[kind] = size;
       if (kind === 'pathname') {
         if (!size || size > 2048) invalid();
-        const path = decoder.decode(await read(size)).replace(/\r?\n$/, '');
+        // Older exports add one line holding 00 or a hash after the path.
+        const lines = /^([^\r\n]*)(?:\r?\n(00|[a-f0-9]{32})?)?$/.exec(decoder.decode(await read(size)));
+        if (!lines) invalid();
+        const path = lines[1];
+        if (lines[2]) item.legacy = true;
         if (!/^Assets\//.test(path) || /[<>"|?*\\:\p{Cc}\p{Cf}]/u.test(path) ||
             path.split('/').some(part => !part || /[. ]$/.test(part) ||
               /^(?:con|nul|prn|aux|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) invalid();
@@ -301,11 +341,17 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
           item.plugin = /^PluginImporter:/m.test(text ?? '');
         }
       } else {
+        if (kind === 'metadata') item.legacy = true;
         await read(size, false);
       }
       await read((512 - size % 512) % 512, false);
     }
     if (!entries.size || paths.size !== entries.size) invalid();
+    for (const guid of new Set(ignored)) {
+      const item = guid ? entries.get(guid) : entries.values().next().value;
+      if (!item) invalid();
+      item.ignored = true;
+    }
     signal.throwIfAborted();
     for (const item of entries.values()) {
       const magic = Object.hasOwn(item.files, 'asset') && item.files.asset ?
@@ -319,8 +365,13 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       }
     }
     const assets = Array.from(entries.values(), findingsFor);
-    let remaining = 32;
-    for (const asset of assets) {
+    // Spend the limited time on disguised files, programs and automatic code before ordinary scripts.
+    const weight = {FORMAT_CONFLICT:64, BINARY:32, HOOK:16, PROCESS:8, DYNAMIC:8, NETWORK:8, ENCODED:4, ESCAPED:4, UNSAFE:4,
+      SETTINGS:2, ENV:2, FILES:2, EDITOR:1};
+    const score = asset => asset.findings.reduce((sum, f) => sum + (weight[f.id] ?? 0), 0);
+    const ranked = assets.map(asset => [score(asset), asset]).sort((a, b) => b[0] - a[0]);
+    let remaining = 128;
+    for (const [, asset] of ranked) {
       const item = entries.get(asset.guid);
       const kind = item.binary || asset.findings.some(f => f.id === 'BINARY') ? 'pe' :
         asset.path.toLowerCase().endsWith('.cs') ? 'cs' : null;
@@ -337,7 +388,7 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
         continue;
       }
       if (!item.bytes || remaining-- <= 0) {
-        asset.analysis.reason = '容量・件数上限、または本体なし。';
+        asset.analysis.reason = item.bytes ? '詳細解析の件数上限（128件）に達しました。' : '容量の上限を超えたか、本体がありません。';
         continue;
       }
       try {

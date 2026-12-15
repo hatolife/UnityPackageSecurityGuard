@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {gzipSync} = require('node:zlib');
 const inventory = require('./inventory');
-const {cases, pack, tar} = require('./corpus');
+const {cases, pack, tar, header} = require('./corpus');
 
 for (const item of cases) test('期待結果 ' + item.name, async () => {
   const report = await inventory(new Blob([item.data()]));
@@ -66,7 +66,7 @@ test('詳細解析の失敗や上限でも重大な所見を残す', async () =>
     });
     assert.equal(failed.verdict, '危険');
     assert.equal(failed.inspection.failed, 1);
-    assert.match(failed.assets[1].analysis.reason, /時間上限/);
+    assert.match(failed.assets[0].analysis.reason, /時間上限/);
   } finally { Date.now = clock; }
 });
 
@@ -80,4 +80,72 @@ test('PE以外は詳細解析へ渡さない', async () => {
   const data = new Blob([pack([['Assets/a.so', Buffer.from('\x7fELF')]])]);
   const report = await inventory(data, undefined, null, () => assert.fail());
   assert.equal(report.assets[0].analysis.status, '未解析');
+});
+
+// Prefix a normal package with one PAX entry.
+function withPax(records, name = 'PaxHeader/' + '0'.repeat(31) + '1') {
+  const data = Buffer.from(records);
+  return new Blob([gzipSync(Buffer.concat([header(name, data.length, 'x'), data,
+    Buffer.alloc((512 - data.length % 512) % 512), tar([['Assets/a.txt','example']])]))]);
+}
+test('所有者や日時だけのPAX属性を受け入れる', async () => {
+  for (const records of ['14 uid=295031\n', '14 uid=295031\n11 mtime=1\n'])
+    assert.equal((await inventory(withPax(records))).verdict, '問題未検出');
+});
+test('名前やサイズを変えるPAX属性と不正な記録を拒否する', async () => {
+  for (const records of ['17 path=Assets/b\n', '10 size=1\n', '14 linkpath=a\n', '22 GNU.sparse.major=1\n', '13 comment=a\n',
+    '15 uid=295031\n', '13 uid=295031\n', '0 uid=1\n', 'uid=1\n', '14 uid=295031'])
+    await assert.rejects(inventory(withPax(records)), /破損/, records);
+  await assert.rejects(inventory(withPax('14 uid=295031\n', '0'.repeat(31) + '1/asset')), /破損/);
+});
+
+// Build a package from raw entries to reproduce formats found in published packages.
+function raw(entries) {
+  return new Blob([gzipSync(Buffer.concat([...entries.flatMap(([name, value]) => {
+    const data = Buffer.from(value);
+    return [header(name, data.length), data, Buffer.alloc((512 - data.length % 512) % 512)];
+  }), Buffer.alloc(1024)]))]);
+}
+const guid = '0'.repeat(31) + '1';
+const apple = Buffer.from('0005160700020000', 'hex');
+test('拡張属性の値が文字でないPAX属性を受け入れる', async () => {
+  const body = Buffer.concat([Buffer.from(' SCHILY.xattr.com.apple.provenance='), Buffer.from([1, 2, 0, 255, 10]), Buffer.from('\n')]);
+  const report = await inventory(withPax(Buffer.concat([Buffer.from(String(body.length + 2)), body])));
+  assert.equal(report.verdict, '問題未検出');
+});
+test('旧形式と付随ファイルは注意として読み取る', async () => {
+  for (const [id, entries] of [
+    ['LEGACY', [[guid + '/pathname','Assets/a.txt\n' + 'a'.repeat(32)],[guid + '/asset','a'],[guid + '/metaData','a']]],
+    ['LEGACY', [[guid + '/pathname','Assets/a.txt\n00'],[guid + '/asset','a']]],
+    ['EXTRA', [['._.',apple],['._' + guid,apple],[guid + '/._asset',apple],[guid + '/pathname','Assets/a.txt'],[guid + '/asset','a']]],
+    ['EXTRA', [['.icon.png',Buffer.from('89504e470d0a1a0a','hex')],[guid + '/pathname','Assets/a.txt'],[guid + '/asset','a']]]
+  ]) {
+    const report = await inventory(raw(entries));
+    assert.equal(report.verdict, '注意');
+    assert.equal(report.assets[0].path, 'Assets/a.txt');
+    assert.ok(report.assets[0].findings.some(f => f.id === id), id);
+  }
+});
+test('紛らわしいパスと付随ファイルを拒否する', async () => {
+  const asset = [guid + '/pathname','Assets/a.txt'];
+  for (const entries of [[[guid + '/pathname','Assets/a.txt\nAssets/b.cs']], [[guid + '/pathname','Assets/a.txt\n00\n']],
+    [asset,[guid + '/._asset','class A {}']], [asset,['._' + '2'.repeat(32),apple]], [asset,['.icon.png','example!']],
+    [asset,[guid + '/._other',apple]]])
+    await assert.rejects(inventory(raw(entries)), /破損/, JSON.stringify(entries));
+});
+
+test('詳細解析は懸念のある項目から行い、上限を記録する', async () => {
+  const plain = Array.from({length:130}, (_, i) => ['Assets/' + i + '.cs', 'class A {}']);
+  const hook = ['Assets/Editor/Z.cs', '[InitializeOnLoad] class Z {}'];
+  const order = [];
+  const report = await inventory(new Blob([pack([...plain, hook, ['Assets/z.dll','MZ']])]), undefined, null, async (kind, bytes) => {
+    order.push(kind + Buffer.from(bytes));
+    return {status:'部分解析', reason:'', findings:[]};
+  });
+  assert.equal(order.length, 128);
+  assert.equal(order[0], 'peMZ');
+  assert.match(order[1], /class Z/);
+  assert.equal(report.inspection.skipped, 4);
+  assert.match(report.assets[129].analysis.reason, /件数上限/);
+  assert.equal(report.assets[0].path, 'Assets/0.cs');
 });

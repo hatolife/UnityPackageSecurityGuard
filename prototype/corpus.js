@@ -78,4 +78,4 @@ const cases = [
 ];
 for (const item of cases) item.data = () => pack(item.assets);
 
-module.exports = {cases, pack, tar};
+module.exports = {cases, pack, tar, header};
