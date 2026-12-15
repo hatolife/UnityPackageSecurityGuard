@@ -3,6 +3,54 @@
 async function inventory(file, progress = () => {}, cancel, analyze) {
   const MiB = 1024 ** 2;
   if (file.size > 128 * MiB) throw Error('入力上限は128 MiBです。');
+  // Each entry holds confidence, execution condition, affected scope and analysis limit.
+  const ruleInfo = {
+    CS: ['高', 'Unityへの取り込み後にコンパイルされる', 'プロジェクト', '実際の動作は未確認'],
+    EDITOR: ['高', 'Unityエディターの動作中', 'エディターと端末', '配置のみで判断'],
+    HOOK: ['中', '取り込み、起動、再生などの時に自動で動く可能性', 'エディターと端末', '呼び出しの成立は未確認'],
+    NETWORK: ['中', '該当する処理が呼ばれた時', '外部との通信', '通信先と送信内容は未確認'],
+    PROCESS: ['中', '該当する処理が呼ばれた時', '端末', '起動する対象は未確認'],
+    FILES: ['低', '該当する処理が呼ばれた時', '端末のファイル', '対象の場所は未確認'],
+    ENV: ['中', '該当する処理が呼ばれた時', '端末の情報', '利用目的は未確認'],
+    SETTINGS: ['低', '該当する処理が呼ばれた時', 'Unityまたは端末の設定', '変更する項目は未確認'],
+    DYNAMIC: ['中', '該当する処理が呼ばれた時', '端末', '読み込まれる内容は未確認'],
+    ENCODED: ['低', '該当する処理が呼ばれた時', '不明', '復号後の内容は未解析'],
+    UNSAFE: ['中', '該当する処理が呼ばれた時', 'Unityのメモリ', '操作内容は未確認'],
+    ESCAPED: ['中', '条件なし', '不明', 'ブラウザー版は変換後の名前を照合しない'],
+    BINARY: ['高', 'Unityによる読み込み、または利用者が開いた時', '端末', '動作の全体は未確認'],
+    FORMAT_CONFLICT: ['高', '別の処理から読み込まれた時', '端末', '動作は未確認'],
+    MAGIC: ['中', '取り込み時または別の処理から読まれた時', '不明', '先頭部分のみで判断'],
+    SHELL: ['高', '利用者または別の処理が開いた時', '端末', '内容は未解析'],
+    DOUBLE_EXT: ['高', '利用者が開いた時', '端末', '名前のみで判断'],
+    HIDDEN: ['高', '条件なし', 'プロジェクト', '名前のみで判断'],
+    ORDER: ['低', 'Unityへの取り込み時', 'プロジェクト', '整理目的でも使われる'],
+    TEXT_BINARY: ['中', '別の処理から読まれた時', '不明', 'UTF-8以外の文字コードの場合もある'],
+    EVENT: ['中', 'シーンやUIの操作時', 'プロジェクト', '呼び出し先の動作は未確認'],
+    SCRIPT_REF: ['中', '参照先が導入されている時', 'プロジェクト', '参照先はパッケージに含まれない'],
+    BUILD: ['高', 'コンパイル時', 'プロジェクト', '設定の効果は環境に依存'],
+    ANALYZER: ['高', 'コンパイル時', 'エディターと端末', '拡張の動作は未確認'],
+    REFERENCE: ['高', 'コンパイル時', 'プロジェクト', '参照先は未確認'],
+    UNRESOLVED: ['高', 'コンパイル時', 'プロジェクト', '参照先は未確認'],
+    EDITOR_ASM: ['高', 'Unityエディターの動作中', 'エディターと端末', '設定のみで判断'],
+    INVALID_CONFIG: ['中', 'コンパイル時', 'プロジェクト', '設定は未解析'],
+    PLUGIN: ['高', 'Unityによる読み込み時', 'エディターと端末', '設定のみで判断'],
+    GUID: ['高', 'Unityへの取り込み時', '既存の素材', '置き換わる対象は未確認'],
+    META: ['高', 'Unityへの取り込み時', 'プロジェクト', '設定を確認できない'],
+    NO_META_TEXT: ['高', 'Unityへの取り込み時', 'プロジェクト', '管理情報は未解析'],
+    NO_TEXT: ['高', '条件なし', '不明', '本文は未解析'],
+    MISSING: ['高', '条件なし', '不明', '本体がない'],
+    UNSUPPORTED: ['高', '条件なし', '不明', '内容は未解析'],
+    SYNTAX: ['中', '条件なし', '不明', '読み取れない構文を含む'],
+    LIMIT: ['高', '条件なし', '不明', '上限を超えた所見は省略'],
+    UNRESOLVED_CALL: ['低', '該当する処理が呼ばれた時', '不明', '外部の型は未解決'],
+    CALL: ['中', '該当する処理が呼ばれた時', '所見に記載', '単一ファイル内の推定'],
+    IL_CALL: ['中', '該当する処理が呼ばれた時', '所見に記載', '実行経路は未確認'],
+    OPAQUE_NAMES: ['低', '条件なし', '不明', '難読化とは断定できない'],
+    HOST: ['低', '該当する処理が呼ばれた時', '外部との通信', '文字列のみで判断'],
+    IMPORT: ['中', '実行形式が読み込まれた時', '端末', '機械語は未解析'],
+    PINVOKE: ['中', '該当する処理が呼ばれた時', '端末', '呼び出し先は未解析'],
+    SECTION: ['中', '実行形式が読み込まれた時', '端末', '圧縮や保護でも現れる']
+  };
   const findingsFor = item => {
     const findings = [];
     const note = (id, reason, extra = {}) => findings.push({id, reason, ...extra});
@@ -18,17 +66,20 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       if (text === undefined) note('NO_TEXT', 'C#本文は未解析です。' + (item.skip ?? '本体がありません。'));
       else {
         // Keep offsets and line breaks for the portable lexical pass.
-        const code = text.replace(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g,
-          token => token.replace(/[^\r\n]/g, ' '));
+        // Interpolated strings can contain calls, so they remain searchable.
+        const code = text.replace(/(?:\$@|@\$)"(?:""|[^"])*"|\$"(?:\\.|[^"\\\n])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g,
+          token => /^(?:\$|@\$)/.test(token) ? token : token.replace(/[^\r\n]/g, ' '));
         const rules = [
-          [/\b(?:InitializeOnLoad(?:Method)?(?:Attribute)?|AssetPostprocessor)\b/, 'HOOK', '読み込み時の処理に関連する記述があります。'],
-          [/\b(?:UnityWebRequest|HttpClient|WebClient|Socket|HttpWebRequest)\b/, 'NETWORK', '通信に関連する記述があります。'],
-          [/\bProcess\s*\.\s*Start\b/, 'PROCESS', '外部プログラムの起動に関連する記述があります。'],
-          [/\b(?:File|Directory|FileStream)\b/, 'FILES', 'ファイル操作に関連する記述があります。'],
-          [/\b(?:GetEnvironmentVariable|GetFolderPath)\b/, 'ENV', '端末情報の取得に関連する記述があります。'],
-          [/\b(?:EditorPrefs|Registry|PlayerSettings)\b/, 'SETTINGS', '設定へのアクセスに関連する記述があります。'],
-          [/\b(?:Assembly\s*\.\s*Load\w*|DllImport|Reflection|DynamicMethod)\b/, 'DYNAMIC', '実行時のコード読み込みや外部連携の可能性があります。'],
-          [/\bFromBase64String\b/, 'ENCODED', '復号後のデータは未解析です。']
+          [/\b(?:InitializeOnLoad(?:Method)?|InitializeOnEnterPlayMode|RuntimeInitializeOnLoadMethod|DidReloadScripts|ExecuteAlways|ExecuteInEditMode)(?:Attribute)?\b|\b(?:AssetPostprocessor|AssetModificationProcessor|ScriptedImporter|OnValidate|IPreprocessBuild\w*|IPostprocessBuild\w*|IVRCSDK\w*Callback)\b/, 'HOOK', '読み込み時の処理に関連する記述があります。'],
+          [/\b(?:UnityWebRequest|HttpClient|WebClient|WebSocket|ClientWebSocket|Socket|TcpClient|UdpClient|HttpWebRequest|WebRequest|WWW)\b/, 'NETWORK', '通信に関連する記述があります。'],
+          [/\bProcess\s*\.\s*Start\b|\bProcessStartInfo\b/, 'PROCESS', '外部プログラムの起動に関連する記述があります。'],
+          [/\b(?:File|Directory|FileInfo|DirectoryInfo|FileStream|StreamWriter|FileUtil)\b/, 'FILES', 'ファイル操作に関連する記述があります。'],
+          [/\b(?:GetEnvironmentVariables?|GetFolderPath)\b/, 'ENV', '端末情報の取得に関連する記述があります。'],
+          [/\b(?:EditorPrefs|Registry|RegistryKey|PlayerSettings)\b/, 'SETTINGS', '設定へのアクセスに関連する記述があります。'],
+          [/\b(?:Assembly\s*\.\s*Load\w*|AppDomain|Activator|DllImport|Reflection|DynamicMethod|BinaryFormatter|CSharpCodeProvider)\b/, 'DYNAMIC', '実行時のコード読み込みや外部連携の可能性があります。'],
+          [/\b(?:FromBase64String|CreateDecryptor)\b/, 'ENCODED', '復号後のデータは未解析です。'],
+          [/\bunsafe\b/, 'UNSAFE', 'unsafeコードの記述があります。'],
+          [/\\[uU][0-9a-fA-F]{4}/, 'ESCAPED', '名前の一部が文字コードで書かれています。']
         ];
         for (const [pattern,id,reason] of rules) {
           const index = code.search(pattern);
@@ -38,11 +89,29 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
         }
       }
     }
-    const binary = /\.(dll|exe|so|dylib|bundle|winmd)$/.test(path) || item.binary;
+    const binary = /\.(dll|exe|com|scr|sys|ocx|cpl|so|dylib|bundle|winmd)$/.test(path) || item.binary;
     if (binary) {
       note('BINARY', '実行形式の候補です。動作の全体は確認できません。');
-      if (item.pe && /\.(png|jpg|jpeg|gif|txt|wav|mp3|fbx|mat|prefab)$/.test(path))
-        note('FORMAT_CONFLICT', 'データ用の拡張子ですが、中身はWindowsの実行形式です。', {severity:'danger'});
+      if (item.native && dataType.test(path))
+        note('FORMAT_CONFLICT', 'データ用の拡張子ですが、中身は' + item.native + 'の実行形式です。', {severity:'danger'});
+    } else if (item.mismatch) note('MAGIC', '拡張子と中身の形式が一致しません。');
+    const launchable = /\.(?:exe|com|scr|bat|cmd|ps1|psm1|vbs|vbe|wsf|wsh|hta|sh|command|lnk|scf|url|reg|msi|jar)$/;
+    if (launchable.test(path)) {
+      if (!binary) note('SHELL', '開くと端末で処理が動く形式のファイルです。');
+      if (dataType.test(path.replace(launchable, ''))) note('DOUBLE_EXT', 'データに見える名前ですが、実行できる形式です。');
+    }
+    const folders = path.split('/').slice(0, -1);
+    if (path.split('/').some(part => part.startsWith('.')) || folders.some(part => part.endsWith('~')))
+      note('HIDDEN', 'Unityやファイル一覧で表示されない場所にあります。');
+    if ((isScript || binary) && folders.some(part => /^[!~#]/.test(part)))
+      note('ORDER', '一覧の先頭に並ぶ名前のフォルダーにコードがあります。');
+    if (/\.(txt|md|json|xml|csv|ya?ml)$/.test(path) && hasBody && !binary && item.notText)
+      note('TEXT_BINARY', 'テキスト用の拡張子ですが、文字として読めません。');
+    if (/\.(prefab|unity|asset|controller|playable)$/.test(path) && text) {
+      if (/^[ \t]*(?:- )?m_MethodName:[ \t]*\S/m.test(text)) note('EVENT', '操作時に呼び出す処理が設定されています。');
+      const missing = new Set(Array.from(text.matchAll(/\bm_Script:[ \t]*\{[^}\r\n]*\bguid:[ \t]*([0-9a-f]{32})/gi), m => m[1].toLowerCase())
+        .filter(id => !id.startsWith('0000000000000000') && !entries.has(id)));
+      if (missing.size) note('SCRIPT_REF', 'パッケージに含まれないスクリプトへの参照が ' + missing.size + ' 件あります。');
     }
     if (/\.(asmdef|asmref|rsp)$/.test(path)) {
       note('BUILD', 'コンパイルに関わる設定が含まれます。');
@@ -82,12 +151,31 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     if (!checked && !findings.length) note('UNSUPPORTED', 'データ形式または管理情報に未確認の項目があります。');
     return {guid:item.guid, path:item.path, files:item.files, findings, checked};
   };
+  const dataType = /\.(txt|md|json|xml|csv|ya?ml|pdf|png|jpe?g|gif|bmp|tga|tiff?|psd|exr|hdr|svg|wav|mp3|ogg|aiff?|flac|mp4|mov|webm|fbx|obj|blend|anim|controller|mat|prefab|asset|unity|shader|cginc|hlsl|ttf|otf)$/;
+  // Only formats with a fixed signature are compared.
+  const signatures = {png:['89504e470d0a1a0a'], jpg:['ffd8ff'], jpeg:['ffd8ff'], gif:['474946383761','474946383961'],
+    bmp:['424d'], psd:['38425053'], exr:['762f3101'], wav:['52494646','52463634'], ogg:['4f676753'], flac:['664c6143','494433'],
+    tif:['49492a00','4d4d002a'], tiff:['49492a00','4d4d002a'], webm:['1a45dfa3']};
+  const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  function nativeFormat(bytes) {
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    if (bytes.length >= 64 && bytes[0] === 77 && bytes[1] === 90) {
+      const offset = data.getUint32(60, true);
+      if (offset >= 64 && offset + 24 <= bytes.length && data.getUint32(offset, true) === 0x4550 &&
+          data.getUint16(offset + 6, true) > 0) return 'Windows';
+    }
+    if (bytes.length >= 52 && hex(bytes.subarray(0, 4)) === '7f454c46' && [1,2].includes(bytes[4]) &&
+        [1,2].includes(bytes[5]) && bytes[6] === 1) return 'Linux・Android';
+    if (bytes.length >= 28 && ['cefaedfe','cffaedfe'].includes(hex(bytes.subarray(0, 4))) &&
+        data.getUint32(12, true) >= 1 && data.getUint32(12, true) <= 12) return 'macOS・iOS';
+  }
+  const started = Date.now();
   const signal = AbortSignal.any([...(cancel ? [cancel] : []), AbortSignal.timeout(60000)]);
   signal.throwIfAborted();
   // Hash and parse one immutable byte sequence, including for file-backed CLI blobs.
   const snapshot = await file.arrayBuffer();
   const digest = await crypto.subtle.digest('SHA-256', snapshot);
-  const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  const sha256 = hex(new Uint8Array(digest));
   signal.throwIfAborted();
   let textBudget = 8 * MiB, peBudget = 24 * MiB;
   const entries = new Map();
@@ -199,15 +287,12 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
         if (skip) text = undefined;
         if (kind === 'asset') {
           item.skip = skip;
-          item.binary = (bytes[0] === 77 && bytes[1] === 90) ||
-            (bytes[0] === 127 && bytes[1] === 69 && bytes[2] === 76 && bytes[3] === 70);
+          item.head = hex(bytes.subarray(0, 8));
+          item.mz = item.head.startsWith('4d5a');
+          item.native = nativeFormat(bytes);
+          item.binary = item.mz || item.head.startsWith('7f454c46') || item.native !== undefined;
+          item.notText = capture && text === undefined;
           item.source = text;
-          const data = new DataView(bytes.buffer);
-          if (bytes.length >= 64 && bytes[0] === 77 && bytes[1] === 90) {
-            const offset = data.getUint32(60, true);
-            item.pe = offset >= 64 && offset + 24 <= bytes.length &&
-              data.getUint32(offset, true) === 0x4550 && data.getUint16(offset+6, true) > 0;
-          }
           if (analyze) item.bytes = image ?? (capture ? bytes : undefined);
         } else {
           item.meta = text;
@@ -223,6 +308,9 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
     if (!entries.size || paths.size !== entries.size) invalid();
     signal.throwIfAborted();
     for (const item of entries.values()) {
+      const magic = Object.hasOwn(item.files, 'asset') && item.files.asset ?
+        signatures[/\.([a-z]+)$/i.exec(item.path)?.[1].toLowerCase()] : null;
+      item.mismatch = !!magic && !magic.some(prefix => item.head.startsWith(prefix));
       if (/\.asmdef$/i.test(item.path)) {
         try {
           const name = JSON.parse(item.source).name;
@@ -238,7 +326,16 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
         asset.path.toLowerCase().endsWith('.cs') ? 'cs' : null;
       if (!kind) continue;
       asset.analysis = {status:'未解析', reason:'詳細解析はWindows版のみです。'};
+      if (kind === 'pe' && !item.mz) {
+        asset.analysis.reason = 'Windowsの実行形式（PE）以外は詳細解析の対象外です。';
+        continue;
+      }
       if (!analyze) continue;
+      // Leave time to return the shared findings when detailed analysis is slow.
+      if (Date.now() - started > 40000) {
+        asset.analysis.reason = '詳細解析の時間上限に達しました。';
+        continue;
+      }
       if (!item.bytes || remaining-- <= 0) {
         asset.analysis.reason = '容量・件数上限、または本体なし。';
         continue;
@@ -249,10 +346,11 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
         for (const finding of asset.analysis.findings ?? []) asset.findings.push(finding);
         delete asset.analysis.findings;
       } catch {
+        cancel?.throwIfAborted();
         asset.analysis = {status:'失敗', reason:'詳細解析を完了できませんでした。'};
       }
     }
-    signal.throwIfAborted();
+    cancel?.throwIfAborted();
     const complete = assets.every(a => a.checked);
     const danger = assets.some(a => a.findings.some(f => f.severity === 'danger'));
     const flagged = assets.filter(a => a.findings.length).length;
@@ -263,8 +361,12 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       metadataSkipped: countRule('META','NO_META_TEXT'),
       binaryCandidates: countRule('BINARY')
     };
+    const used = new Set(assets.flatMap(a => a.findings.map(f => f.id)));
+    const details = Object.fromEntries(Object.entries(ruleInfo).filter(([id]) => used.has(id))
+      .map(([id, [confidence, condition, impact, limitation]]) => [id, {confidence, condition, impact, limitation}]));
     return {
-      schema: 2, rules: 'data-1', sha256, flagged, coverage, assets,
+      schema: 2, engine: 'portable-2' + (analyze ? '+windows-2' : ''), rules: 'rules-2', policy: 'data-1', database: null,
+      sha256, flagged, coverage, ruleInfo: details, assets,
       inspection: {inputBytes:file.size, expandedBytes:expanded, tarEntries:count,
         detailed:assets.filter(a => a.analysis?.status === '部分解析').length,
         failed:assets.filter(a => a.analysis?.status === '失敗').length,
@@ -272,6 +374,12 @@ async function inventory(file, progress = () => {}, cancel, analyze) {
       verdict: danger ? '危険' : complete ? '問題未検出' : '注意', complete,
       limitations: '問題未検出は対応するテキストとフォルダーのみです。実際の動作や外部依存は保証できません。'
     };
+  } catch (error) {
+    if (cancel?.aborted) throw Error('検査を中止しました。最初から検査し直せます。');
+    if (signal.aborted) throw Error('制限時間を超えました。');
+    // Decoder and decompressor messages are not useful to the operator.
+    if (!/[ぁ-ん]/.test(error.message)) invalid();
+    throw error;
   } finally {
     await reader.cancel().catch(() => {});
   }

@@ -64,6 +64,7 @@ ol{list-style:none;margin:0;padding:0}
 li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;border-top:1px solid var(--line);padding:8px 0}
 li span{flex:1;min-width:0;overflow-wrap:anywhere}
 li p{flex-basis:100%;font-size:13px}
+li p small{display:block}
 #more{margin-top:8px}
 footer{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 main:not(.active) footer{border:0;padding:0}
@@ -159,7 +160,7 @@ expected.oninput = () => {
 function filterRows() {
   const term = query.value.trim().normalize().toLowerCase();
   const groups = {
-    skipped: ['NO_TEXT','NO_META_TEXT','META','BINARY','MISSING','UNSUPPORTED','INVALID_CONFIG','UNRESOLVED'],
+    skipped: ['NO_TEXT','NO_META_TEXT','META','BINARY','MISSING','UNSUPPORTED','INVALID_CONFIG','UNRESOLVED','TEXT_BINARY','SHELL','LIMIT'],
     scripts: ['CS'], binary: ['BINARY']
   };
   const group = groups[scope.value];
@@ -215,6 +216,12 @@ function more() {
     for (const finding of item.findings) {
       const line = document.createElement('p');
       line.textContent = (finding.line ? finding.line + ' 行目　' : '') + finding.reason + ' [' + finding.id + ']';
+      const info = result.ruleInfo[finding.id];
+      if (info) {
+        const note = document.createElement('small');
+        note.textContent = '確信度 ' + info.confidence + ' ／ 実行条件 ' + info.condition + ' ／ 影響範囲 ' + info.impact + ' ／ 解析の限界 ' + info.limitation;
+        line.append(note);
+      }
       row.append(line);
     }
     list.append(row);
@@ -247,7 +254,7 @@ function show(report) {
   const rank = a => a.findings.some(f => f.severity === 'danger') ? 1000 : a.findings.length;
   ordered = [...report.assets].sort((a,b) => rank(b) - rank(a));
   const critical = ordered[0].findings.find(f => f.severity === 'danger');
-  get('#reason').textContent = critical ? critical.reason + ' 取り込みを中止してください。' : warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
+  get('#reason').textContent = critical ? critical.reason + ' 取り込まないでください。誤検知と思われる場合は、詳細の報告用メモを保存し、更新版で再検査してください。' : warn ? ordered[0].findings[0].reason + ' 詳細で対象を確認してください。' :
     '対応するテキストとフォルダーの検査で問題は見つかりませんでした。安全性を保証するものではありません。';
   get('#origin').hidden = report.verdict !== '注意';
   get('#limits').textContent = report.limitations;
@@ -265,7 +272,7 @@ function save(name, text) {
 get('#save').onclick = () => save('inspection.json', JSON.stringify(result, null, 2));
 get('#memo').onclick = () => {
   const ids = new Set(result.assets.flatMap(a => a.findings.map(f => f.id)));
-  save('feedback.json', JSON.stringify({rules:result.rules, ids:[...ids]}, null, 2));
+  save('feedback.json', JSON.stringify({engine:result.engine, rules:result.rules, policy:result.policy, ids:[...ids]}, null, 2));
 };
 get('#copy').onclick = async () => {
   try {
@@ -306,14 +313,14 @@ function inspect(file) {
     let worker;
     try { worker = new Worker(url); } finally { URL.revokeObjectURL(url); }
     const timer = setTimeout(() => finish(null, '制限時間を超えました。'), 60000);
-    function finish(report, error) {
+    function finish(report, error, canceled = false) {
       worker.terminate();
       clearTimeout(timer);
       cancel.onclick = null;
       if (report) resolve(report);
-      else reject(new Error(error));
+      else reject(Object.assign(new Error(error), {canceled}));
     }
-    cancel.onclick = () => finish(null, '読み取りを中止しました。');
+    cancel.onclick = () => finish(null, '検査を中止しました。最初から検査し直せます。', true);
     worker.onerror = () => finish(null, '検査処理を起動できません。');
     worker.onmessage = async ({data, ports}) => {
       if (ports.length) {
@@ -358,7 +365,7 @@ async function run(file) {
   } catch (error) {
     get('#activity').classList.add('error');
     document.title = 'UnityPackageSecurityGuard | 未判定';
-    statusLine.textContent = '未判定　' + error.message;
+    statusLine.textContent = '未判定　' + error.message + (error.canceled ? '' : ' ファイルを確認し、「再検査」を押すか選び直してください。');
   } finally {
     choose.disabled = retry.hidden = false;
     bar.hidden = cancel.hidden = true;
