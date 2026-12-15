@@ -1,83 +1,60 @@
-# アーキテクチャ・技術選定
+# 技術設計
 
-2026-12-15 / 暫定案。実装言語等はM0の調査・試作後に決める。
+## 構成
 
-## 1. 設計方針
+入力処理 → ファイル一覧・形式識別 → 静的解析 → 共通所見・検査完全性 → 判定 → GUI/CLI・レポート。
 
-独立リポジトリで共通解析エンジンを管理し、既存MIT実装の有用な部分を選択的に再利用する。既存複数スキャナーを製品の実行時依存にする方法は保守負担が大きいため優先しない。上流は比較テストの対象とする。
+Unity起動、Windows通知、履歴は解析エンジンから分離する。所見にはルールID、対象・位置、根拠、重大度、確信度、実行条件、影響範囲、解析制約を保持する。検査結果は入力ハッシュ、エンジン・ルール・DB・ポリシー版に結び付ける。
 
-CLIを内部開発・CI・詳細調査向けに先行し、一般利用者向け公開版にはGUIを必須とする。GUIは同一エンジンを利用し、既定のポリシーで検査して判定・推奨行動を主表示し、注意・危険時は短い問題説明も表示する。機能ごとに別の結果モデルを作らず、基本的なファイル・所見・完全性情報から段階的に拡張する。
+## 技術選定
 
-## 2. 構成案
+実装言語は未決定。C#/.NETを第一候補とする。GUIはAvalonia等を比較する。既存ライブラリを優先し、独自コンパイラ・汎用ルールDSLは作らない。
 
-~~~text
-CLI / GUI / CI
-      |
-Scan Engine
-      |
-Input / Archive Reader -> Inventory / Hash / Format
-      |
-Structure / C# / Managed DLL / Native PE / Unity Metadata
-      |
-Capability / Impact / Context / Dependencies
-      |
-Findings / Coverage / Verdict / Policy
-      |
-Text / JSON / SARIF / GUI / Diff / History
-~~~
+| 技術候補 | 用途 |
+|---|---|
+| System.IO.Compression / System.Formats.Tar | アーカイブ読み取り |
+| Roslyn | C#構文・意味解析 |
+| System.Reflection.Metadata / PEReader / AsmResolver | PE・.NETメタデータ・IL |
+| ILSpy | .NET逆コンパイル（補助） |
+| capa / capa-rules | ネイティブ等の操作能力解析 |
+| YARA / YARA-X、FLOSS | 脅威パターン、難読化文字列 |
+| Ghidra、LIEF、Capstone | 必要に応じ高度なネイティブ解析 |
 
-入力読み取り、解析、判定、表示、履歴を分離。信頼済み設定や脅威DBは明示的にバージョン管理する。高リスクな複雑なバイナリ解析はワーカー分離を検討する。
+.NETとネイティブを区別し、API参照だけで実行や悪意を断定しない。Unity固有の属性、プラグイン設定、コンパイラ設定、依存関係を組み合わせる。解析不能な実行形式を識別だけで検査済みにしない。ライブラリの採否・版・ライセンスは未確定。
 
-## 3. 技術比較
+## セキュリティ
 
-| 候補 | 利点 | 欠点 |
-|---|---|---|
-| C# / .NET | Roslyn、System.Reflection.Metadata、既存C# OSSの再利用、GUI | 配布サイズ、ランタイム依存、Native AOTの制約 |
-| Go | 安全なストリーミング処理、単体バイナリ、CLI・保守性 | C#意味解析、IL解析の自前実装や外部プロセス連携が必要 |
-| Rust | メモリ安全性、バイナリ解析、Tauri、既存Rustコード | C#意味解析、学習・保守負担 |
-| Go/Rust + C# worker | 入力処理と解析を分離しやすい | ビルド・配布・IPC・テスト・依存の複雑化 |
+- 全入力を未信頼とし、対象コード・DLL・Analyzer・Generatorを実行またはロードしない。
+- アーカイブはストリーミング処理し、記載パスへ直接展開しない。パス正規化、リンク、重複、欠落、破損を検査する。
+- 展開量、ファイル数、個別サイズ、ネスト、CPU、時間、メモリ、結果サイズに上限を設ける。制限到達は未解析として扱う。
+- 外部解析器は固定版、シェル非経由、タイムアウト、低権限、出力・ネットワーク制限を適用する。別プロセスとOSサンドボックスは区別する。
+- 公開ソース・ルールを攻撃者も知る前提とする。意味・操作能力・形式・Unity設定・既知脅威の多層検査を行い、秘匿やランダム判定に頼らない。
+- ファイル名・署名・自己申告・同梱レポートだけで検査を省略しない。承認・キャッシュは内容、メタデータ、配置、検査版・ポリシーに結び付ける。
+- 署名検証付き更新、検出漏れの非公開報告、回帰試験、再検査を行う。検査対象・ハッシュ・個人情報を無断送信しない。
+- 無害な合成素材と正当なアセットで検証する。実マルウェアを公開せず、既存ツールの比較実行は隔離する。
 
-現時点の第一候補はC#。Roslynと.NETメタデータ解析の恩恵が大きいため。ただし、同一の共通データを用いた試作で選定し、Go等を排除しない。
+## Windows連携
 
-バイナリ解析には既存技術を積極的に活用する。ILSpy、capa/capa-rules、YARA等を候補に、標準APIとの重複、解析の限界、配布負担を比較する。外部エンジンは信頼済み固定版とし、一般利用者には個別インストールを要求しない。詳細は[binary-analysis.md](binary-analysis.md)。
+Windowsの既定アプリ設定を利用し、UserChoiceを直接変更しない。登録解除・アンインストール時は他アプリの設定を無断変更しない。
 
-ライブラリ候補: System.IO.Compression、System.Formats.Tar、Microsoft.CodeAnalysis.CSharp、System.Reflection.Metadata、AsmResolver、Avalonia、System.CommandLine、xUnit、System.Text.Json。採用・版固定・ライセンスは未確定。
+信頼できるUnity起動先を確認し、関連付けの再帰起動を防ぐ。起動先が不明・複数の場合は選択を求める。通常のUnityインポート確認を維持し、無人インポートを行わない。
 
-## 4. 結果モデル案
+検査した内容とUnityが読み込む内容の同一性を維持する。固定スナップショットや変更制限付きハンドルを評価する。直前のハッシュ確認だけでは競合を完全に防げないため、安全な引き渡しが成立するまで自動起動を提供しない。
 
-- Inventory: 入力識別子、パッケージ・各ファイルのハッシュ、GUID、原始パス、正規化パス、サイズ、形式、メタデータ、出所。
-- Finding: ルールID、分類、危険度、確信度、説明、根拠、対象ファイル、行/列またはバイナリ位置、解析方式、関連所見、対処案。
-- Coverage: ファイル・解析器・構成ごとの完了/部分/失敗/適用外、理由、制限値、未取得依存。
-- Capability: 操作種別、実行条件、対象範囲、根拠、確信度。不明を表現する。
-- Report: スキーマ版、エンジン・ルール・DB版、設定、入力ハッシュ、所見、完全性、ポリシー判定。
+開封ポリシーはGUI・CLI・通知で共通とする。自動起動は問題未検出時のみ。注意時の手動開封は要件定義の暫定条件に従う。危険・失敗・重要な未解析は開かない。
 
-重大所見・未解析を独立して扱い、全体スコアで相殺しない。キャッシュは入力ハッシュ、関連メタデータ、解析版、設定、必要な導入先情報をキーにする。
+ローカル通知はWindows App SDK等を評価する。通知が抑制されても警告画面を省略しない。起動結果を確認できた範囲で通知し、インポート完了とは混同しない。本製品外のUnityインポート経路は遮断しない。
 
-表示専用のSummaryモデルを共通結果から導出する。内部の所見・完全性・確信度と、利用者向け3状態・推奨行動を分離する。重大所見があれば赤、重要な未解析等があれば黄、必要検査完了かつ警告なしの場合のみ緑。詳細は初期状態で閉じる。CLI/JSONは根拠を失わない。詳細は[user-experience.md](user-experience.md)。
+## 参考実装
 
-ファイル関連付け・引数起動・Unityへの引き渡しは検査エンジンとは別の責務とする。UIの設定だけで検査を省略せず、最新の有効な検査結果と検査対象の同一性を検証してから起動する。開封ポリシーは全起動経路で共通とし、自動起動は問題未検出の場合のみ。注意時の限定的な手動開封は暫定案で、別の明示的承認条件を設ける。危険・失敗・重要な未解析は開封禁止。入手元の回答で解析結果を変更しない。通常のインポート確認を維持し、注意・危険・失敗時は自動起動を禁止する。正常時の無ウィンドウ起動・ローカルトーストは表示層の責務とし、通知失敗やOSの抑制で検査結果・開封ポリシーを変えない。注意・危険・失敗は画面で伝える。[windows-integration.md](windows-integration.md)参照。
+| リポジトリ | 参考にする機能 |
+|---|---|
+| [UnityPackageScanner](https://github.com/affectioned/UnityPackageScanner) | 解析基盤、ルール、DLLワーカー |
+| [AssetScanner](https://github.com/Dean2k/AssetScanner) | PE解析、脅威DB |
+| [vrchat-scanner](https://github.com/vicentefelipechile/vrchat-scanner) | メタデータ、形式解析、依存関係 |
+| [ゆにぱけスキャナー](https://github.com/sakuhanight/unitypackage-scanner) | 日本語UI、パターン管理 |
+| [Import Guard](https://github.com/Roseu7/import-guard) | Unity固有の実行条件、承認・保留 |
+| [PackageScanner](https://github.com/Dean2k/PackageScanner) | ハッシュ照合（ライセンス未確認） |
+| [Hangar](https://github.com/akagifreeez/hangar) | 導入先比較（追加調査候補） |
 
-## 5. ルール管理
-
-単純なシンボルや形式の検出はデータ定義を候補とし、複雑な構文・意味・IL解析はコードで行う。独自の汎用DSLは導入しない。各ルールに安定ID、説明、重大度、根拠、由来、正負テスト、制約、更新履歴を持たせる。
-
-Roslynでは構文解析から始め、参照が利用可能な場合に意味解析を行う。依存不足は明記し、解析できない箇所を正規表現等の補助検査で評価する場合も確信度を分ける。コールグラフ、定数伝播、データフローは有用な範囲に限定して段階的に追加する。
-
-## 6. CLI案（未確定）
-
-~~~sh
-unitypackagesecurityguard scan example.unitypackage
-unitypackagesecurityguard scan example.unitypackage --policy data-only
-unitypackagesecurityguard scan example.unitypackage --format json
-unitypackagesecurityguard diff previous.unitypackage current.unitypackage
-unitypackagesecurityguard scan example.unitypackage --project ./UnityProject
-unitypackagesecurityguard verify example.unitypackage manifest.json
-~~~
-
-CLIの名前、引数、終了コード、JSONスキーマは実装前に決定。危険度と検査完全性をCIで別々に扱える契約を定める。
-
-## 7. ディレクトリ構成案
-
-初期はREADME、docs、AGENTSのみ。実装開始時に必要な範囲でsrc、tests、rules、research、issue等を作る。空のモジュールや将来機能のための抽象層は先行実装しない。
-
-ライセンス・著作権通知を決定するまでは外部コードを移植しない。配布者の有料アセットや機密データはリポジトリに保存しない。
+全ルール抽出、ライセンス本文確認、固定版での実測比較は未完了。採用するコードの由来とライセンスは著作権通知・実装・テストに記録する。
