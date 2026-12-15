@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
-$stamp = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+$buildVersion = "0.0.$env:GITHUB_RUN_NUMBER"
 $env:DOTNET_CLI_UI_LANGUAGE = 'en'
 node prototype/build.js
 if ($LASTEXITCODE) { throw 'HTML build failed' }
@@ -15,12 +15,21 @@ $notices = @('Microsoft.Web.WebView2 1.0.3537.50', (Get-Content "$sdk/LICENSE.tx
 $notices | Set-Content windows/licenses.txt -Encoding utf8
 dotnet publish windows -c Release --no-restore -o dist
 if ($LASTEXITCODE) { throw 'Publish failed' }
-$compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-if (!(Test-Path $compiler)) { choco install innosetup --version=6.4.3 -y --no-progress }
-& $compiler "/DBuildStamp=$stamp" windows/Setup.iss
-if ($LASTEXITCODE) { throw 'Setup build failed' }
-Copy-Item windows/licenses.txt dist/
-Get-ChildItem dist/*.exe | ForEach-Object {
+$wixVersion = '4.0.6'
+dotnet tool install wix --tool-path ./obj/tools --version $wixVersion
+if ($LASTEXITCODE) { throw 'WiX install failed' }
+$wix = './obj/tools/wix.exe'
+& $wix extension add "WixToolset.UI.wixext/$wixVersion"
+if ($LASTEXITCODE) { throw 'WiX UI install failed' }
+& $wix build windows/Setup.wxs -arch x64 -culture ja-JP -ext WixToolset.UI.wixext -d "BuildVersion=$buildVersion" -o dist/UnityPackageSecurityGuard.msi
+if ($LASTEXITCODE) { throw 'MSI build failed' }
+
+foreach ($kind in 'Portable','Installer') {
+    $ext = if ($kind -eq 'Portable') { 'exe' } else { 'msi' }
+    $files = @("dist/UnityPackageSecurityGuard.$ext", 'windows/licenses.txt')
+    Compress-Archive -LiteralPath $files -DestinationPath "dist/UnityPackageSecurityGuard-$kind-x64.zip" -Force
+}
+Get-ChildItem dist/*.zip | ForEach-Object {
     $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $($_.Name)"
 } | Set-Content dist/SHA256SUMS.txt -Encoding ascii

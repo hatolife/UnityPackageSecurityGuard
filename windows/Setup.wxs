@@ -1,0 +1,52 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="UnityPackageSecurityGuard" Manufacturer="hatolife"
+           Version="$(var.BuildVersion)" UpgradeCode="4be79e51-8629-4dde-9333-1d4bb6d81bec"
+           Language="1041" Codepage="932" Scope="perUser" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="新しいバージョンがインストールされています。" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="low" />
+    <Property Id="INSTALLLEVEL" Value="1" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="AppDir" Name="UnityPackageSecurityGuard">
+          <Component Id="Application" Guid="82a35025-6627-4c40-98c3-889db7e9dd43">
+            <File Id="GuardExe" Source="dist\UnityPackageSecurityGuard.exe" />
+            <RegistryValue Root="HKCU" Key="Software\Hatolife\UPSG" Name="Installed"
+                           Value="1" Type="integer" KeyPath="yes" />
+            <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="UnityPackageSecurityGuard"
+                      Target="[#GuardExe]" WorkingDirectory="AppDir" />
+            <RemoveFolder Id="CleanApp" On="uninstall" />
+          </Component>
+          <Component Id="Association" Guid="4af9d4a9-c1ba-4d19-8aa4-39b9a6380aa4">
+            <RegistryValue Root="HKCU" Key="Software\RegisteredApplications"
+                           Name="UnityPackageSecurityGuard" Type="string" KeyPath="yes"
+                           Value="Software\Hatolife\UPSG\Capabilities" />
+            <RegistryKey Root="HKCU" Key="Software\Hatolife\UPSG\Capabilities">
+              <RegistryValue Name="ApplicationName" Type="string" Value="UnityPackageSecurityGuard" />
+              <RegistryValue Name="ApplicationDescription" Type="string" Value="UnityPackage の簡易検査" />
+              <RegistryValue Key="FileAssociations" Name=".unitypackage" Type="string" Value="Hatolife.UPSG.Package" />
+            </RegistryKey>
+            <RegistryValue Root="HKCU" Key="Software\Classes\.unitypackage\OpenWithProgids"
+                           Name="Hatolife.UPSG.Package" Type="string" Value="" />
+            <RegistryKey Root="HKCU" Key="Software\Classes\Hatolife.UPSG.Package">
+              <RegistryValue Type="string" Value="Unity Package" />
+              <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[#GuardExe]&quot; &quot;%1&quot;" />
+            </RegistryKey>
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Core" Title="UnityPackageSecurityGuard" Level="1" AllowAbsent="no" AllowAdvertise="no">
+      <ComponentRef Id="Application" />
+    </Feature>
+    <Feature Id="OpenWith" Title="関連付け候補に登録" Level="2" AllowAdvertise="no"
+             Description=".unitypackage を開く候補に追加します。既定のアプリはWindowsの設定で選択してください。">
+      <ComponentRef Id="Association" />
+    </Feature>
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <UI>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="CustomizeDlg" Order="10" Condition="NOT Installed" />
+      <Publish Dialog="CustomizeDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="10" Condition="NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

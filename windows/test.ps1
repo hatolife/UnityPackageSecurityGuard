@@ -1,17 +1,28 @@
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 $name = 'UnityPackageSecurityGuard'
-$folder = Join-Path $env:RUNNER_TEMP 'UPSG smoke'
+$folder = Join-Path $env:LOCALAPPDATA "Programs\$name"
 $exe = "$folder\$name.exe"
 $service = 'HKCU:\Software\Classes\Hatolife.UPSG.Package'
-$setup = "dist\$name-Setup.exe"
-function Run-Setup([string]$file, [string[]]$options) {
-    $process = Start-Process $file -ArgumentList (@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') + $options) -Wait -PassThru
-    if ($process.ExitCode) { throw "Setup failed $($process.ExitCode)" }
+foreach ($kind in 'Portable','Installer') {
+    Expand-Archive "dist/$name-$kind-x64.zip" "$env:RUNNER_TEMP/$kind"
+    if (!(Test-Path "$env:RUNNER_TEMP/$kind/licenses.txt")) { throw 'Missing license' }
 }
-Run-Setup $setup @("/DIR=`"$folder`"")
+$portable = "$env:RUNNER_TEMP\Portable\$name.exe"
+$msi = "$env:RUNNER_TEMP\Installer\$name.msi"
+function Run-Msi([string]$operation, [string]$options = '') {
+    $log = "$env:RUNNER_TEMP\install.log"
+    $process = Start-Process msiexec.exe -ArgumentList "$operation `"$msi`" $options /qn /norestart /l*v `"$log`"" -Wait -PassThru
+    if ($process.ExitCode) {
+        Select-String -Path $log -Pattern 'Return value 3' -Context 8,1
+        throw "MSI failed $($process.ExitCode)"
+    }
+}
+Run-Msi '/i'
 if (!(Test-Path $exe) -or (Test-Path $service)) { throw 'Default install failed' }
-Run-Setup $setup @("/DIR=`"$folder`"", '/TASKS=associate')
+if ((Get-FileHash $exe).Hash -ne (Get-FileHash $portable).Hash) { throw 'Package mismatch' }
+Run-Msi '/x'
+Run-Msi '/i' 'ADDLOCAL=Core,OpenWith'
 $command = (Get-Item "$service\shell\open\command").GetValue('')
 if ($command -ne "`"$exe`" `"%1`"") { throw "Wrong command $command" }
 Write-Host 'Installer OFF and ON verified'
@@ -42,6 +53,9 @@ function Test-Window([string]$arguments, [string]$title) {
 }
 Test-Window '' '簡易検査'
 Test-Window "`"$sample`"" '注意 (1)'
-Run-Setup "$folder\unins000.exe" @()
-if ((Test-Path $exe) -or (Test-Path $service)) { throw 'Uninstall failed' }
+Run-Msi '/x'
+if ((Test-Path $exe) -or (Test-Path "$service\shell\open\command")) { throw 'Uninstall failed' }
 Write-Host 'Uninstall verified'
+
+$exe = $portable
+Test-Window '' '簡易検査'

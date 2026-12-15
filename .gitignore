@@ -3,3 +3,5 @@
 /windows/licenses.txt
 /dist/
 /UnityPackageSecurityGuard.html
+/obj/
+/.wix/
