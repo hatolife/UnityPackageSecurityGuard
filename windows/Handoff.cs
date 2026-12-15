@@ -30,6 +30,21 @@ internal sealed partial class GuardWindow
     bool launching;
     readonly System.Windows.Forms.Timer watchdog = new() { Interval = 75000 };
 
+    // A crash can leave verified copies behind. Copies in use stay locked by their owner.
+    static void CleanHandoff()
+    {
+        try
+        {
+            var folder = new DirectoryInfo(Path.Combine(Preferences.Root, "Handoff"));
+            if (!folder.Exists || folder.LinkTarget != null) return;
+            foreach (var file in folder.GetFiles("*.unitypackage"))
+                if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "N", out _) && file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1))
+                    try { file.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     void Reveal()
     {
         watchdog.Stop();
@@ -88,6 +103,7 @@ internal sealed partial class GuardWindow
         });
         MainMenuStrip = menu;
         Controls.Add(menu);
+        CleanHandoff();
         waiting = input != null;
         if (waiting && settings.Automatic && settings.Quiet && !string.IsNullOrEmpty(settings.Editor))
         {

@@ -12,7 +12,14 @@ $portable = "$env:RUNNER_TEMP\Portable\$name.exe"
 $msi = "$env:RUNNER_TEMP\Installer\$name.msi"
 function Run-Msi([string]$operation, [string]$options = '') {
     $log = "$env:RUNNER_TEMP\install.log"
-    $process = Start-Process msiexec.exe -ArgumentList "$operation `"$msi`" $options /qn /norestart /l*v `"$log`"" -Wait -PassThru
+    Write-Host "MSI $operation $options"
+    $process = Start-Process msiexec.exe -ArgumentList "$operation `"$msi`" $options /qn /norestart /l*v `"$log`"" -PassThru
+    $null = $process.Handle # Keep the exit code available.
+    if (!$process.WaitForExit(120000)) {
+        $process.Kill()
+        Get-Content $log -Tail 20
+        throw "MSI timed out $operation"
+    }
     if ($process.ExitCode) {
         Select-String -Path $log -Pattern 'Return value 3' -Context 8,1
         throw "MSI failed $($process.ExitCode)"
@@ -47,7 +54,7 @@ function Test-Window([string]$arguments, [string]$title) {
     } finally {
         if (!$process.HasExited) {
             $null = $process.CloseMainWindow()
-            if (!$process.WaitForExit(3000)) { $process.Kill() }
+            if (!$process.WaitForExit(3000)) { $process.Kill($true) }
         }
     }
 }
@@ -67,9 +74,11 @@ function Check-Review([string]$kind, [byte[]]$data, [string]$expected) {
     $info.RedirectStandardOutput = $true
     $info.Arguments = "--review $kind"
     $worker = [Diagnostics.Process]::Start($info)
+    $output = $worker.StandardOutput.ReadToEndAsync()
     $worker.StandardInput.BaseStream.Write($data)
     $worker.StandardInput.Close()
-    $report = $worker.StandardOutput.ReadToEnd() | ConvertFrom-Json
+    if (!$output.Wait(30000)) { $worker.Kill($true); throw "Static review timed out: $kind" }
+    $report = $output.Result | ConvertFrom-Json
     if (!$worker.WaitForExit(15000) -or $worker.ExitCode -or !$report.reason.Contains($expected)) {
         throw "Static review failed: $kind"
     }
@@ -78,6 +87,12 @@ function Check-Review([string]$kind, [byte[]]$data, [string]$expected) {
 Check-Review cs ([Text.Encoding]::UTF8.GetBytes('class Example { void Run(){ } }')) 'Roslyn'
 Check-Review pe ([IO.File]::ReadAllBytes((Resolve-Path 'windows/bin/Release/net10.0-windows/win-x64/UnityPackageSecurityGuard.dll'))) '.NET'
 Check-Review pe ([IO.File]::ReadAllBytes("$env:SystemRoot/System32/where.exe")) 'PE'
+Write-Host 'Analyzer regression'
+$env:UPSG_REVIEW = ConvertTo-Json @($portable) -Compress
+$env:UPSG_DLL = (Resolve-Path 'windows/bin/Release/net10.0-windows/win-x64/UnityPackageSecurityGuard.dll').Path
+node --test windows/review.test.js
+if ($LASTEXITCODE) { throw 'Analyzer regression failed' }
+Write-Host 'Integrated CLI'
 $report = node prototype/cli.js --windows $portable $sample | ConvertFrom-Json
 if ($LASTEXITCODE -or $report.inspection.detailed -ne 1 -or $report.verdict -ne '注意') {
     throw 'Integrated CLI review failed'
