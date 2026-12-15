@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>パッケージ一覧 | UnityPackageSecurityGuard</title>
+<style>
+body{font:16px/1.65 system-ui;color:#163243;background:#eff5f6;margin:6vh auto;padding:0 5%;max-width:770px}
+header{color:#006d66;font-weight:700}h1{margin:.4em 0;font-size:1.8em}
+section{background:white;border:2px dashed #7a9fa5;border-radius:16px;text-align:center;padding:34px 10px;margin:26px 0}
+button{background:#006d66;color:white;font:inherit;font-weight:bold;border:none;border-radius:8px;padding:10px 20px;cursor:pointer}
+button:disabled{opacity:.5}progress{width:100%;accent-color:#006d66}
+li{padding:8px 0;border-bottom:1px solid #ccdcde;overflow-wrap:anywhere}
+strong{background:#ffedbf;padding:4px 10px;border-radius:5px}
+</style>
+<header>UnityPackageSecurityGuard　/　試作版</header>
+<h1>パッケージの中身を確認</h1>
+<strong>未判定</strong>　一覧のみ表示します。危険な処理の検査は行いません。
+<section>
+<input id="file" type="file" accept=".unitypackage" hidden>
+<button id="choose">ファイルを選択</button>
+<p>または .unitypackage をここにドロップ</p>
+<small>この端末内で読み取ります。上限 128 MiB</small>
+</section>
+<div id="status" role="status">ファイルを選んでください。</div>
+<progress hidden max="100" aria-label="入力の読み取り"></progress>
+<button id="cancel" hidden>中止</button>
+<ol></ol>
+<script src="inventory.js"></script>
+<script>
+const get = selector => document.querySelector(selector);
+const input = get('#file'), choose = get('#choose'), cancel = get('#cancel');
+const bar = get('progress'), statusLine = get('#status'), list = get('ol');
+choose.onclick = () => input.click();
+input.onchange = () => { run(input.files[0]); input.value = ''; };
+document.ondragover = e => e.preventDefault();
+document.ondrop = e => {
+  e.preventDefault();
+  if (e.dataTransfer.files.length === 1) run(e.dataTransfer.files[0]);
+  else if (!choose.disabled) {
+    list.replaceChildren();
+    statusLine.textContent = 'ファイルを1つ選択してください。';
+  }
+};
+async function run(file) {
+  if (!file || choose.disabled) return;
+  const controller = new AbortController();
+  cancel.onclick = () => controller.abort();
+  choose.disabled = true;
+  bar.hidden = cancel.hidden = false;
+  bar.value = 0;
+  list.replaceChildren();
+  statusLine.textContent = file.name + ' を読み取り中…';
+  try {
+    const {assets} = await inventory(file, n => bar.value = n, controller.signal);
+    controller.signal.throwIfAborted();
+    statusLine.textContent = file.name + '　' + assets.length + ' 件';
+    for (const item of assets) {
+      const row = document.createElement('li');
+      row.textContent = item.path + '　' + (item.files.asset === undefined ?
+        '本体なし' : item.files.asset.toLocaleString() + ' B');
+      list.append(row);
+    }
+  } catch (error) {
+    statusLine.textContent = controller.signal.aborted ? '読み取りを中止しました。' :
+      '読み取れませんでした。' + error.message;
+  } finally {
+    choose.disabled = false;
+    bar.hidden = cancel.hidden = true;
+  }
+}
+</script>
+</html>
