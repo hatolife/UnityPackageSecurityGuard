@@ -4,7 +4,31 @@ Unityに取り込む前に、ダウンロードした `.unitypackage` の中身�
 
 > **試作版の判定は「注意」と「未判定」の2種類です。** どちらも安全性を保証しません。入手元や中身に不明な点があれば、取り込みを保留してください。
 
-## 1. 検査画面を開く
+## 1. Windows版を開く
+
+[GitHub Releases](https://github.com/hatolife/UnityPackageSecurityGuard/releases) で最新のWindows試作版を開き、**Assets** から次のどちらかを選びます。Windows 10/11の64ビット（x64）向けです。Node.jsや.NET SDKの導入は不要です。
+
+| ダウンロードするファイル | 使い方 |
+|---|---|
+| `UnityPackageSecurityGuard.exe` | インストールせず使う場合。好きなフォルダーに保存して起動します。 |
+| `UnityPackageSecurityGuard-Setup.exe` | スタートメニューや「ファイルを開くプログラム」から使う場合。セットアップを実行します。 |
+
+試作版のexeはコード署名されていません。Windowsの警告が出たら、配布元とファイル名を確認してください。同じリリースの `SHA256SUMS.txt` には両方のexeの確認用ハッシュがあります。ダウンロード先のフォルダーでPowerShellを開き、`Get-FileHash .\UnityPackageSecurityGuard.exe` で表示した値と比較できます。セットアップ版の場合はファイル名を読み替えてください。
+
+### インストールと既定アプリの選択
+
+1. セットアップは現在のユーザー用です。標準のインストール先は `%LOCALAPPDATA%\Programs\UnityPackageSecurityGuard` です。
+2. **関連付けは初期OFF** です。今のままUnityなどで開きたい場合は、チェックを入れずに進めます。
+3. ダブルクリックで検査したい場合だけ、「.unitypackage の候補に登録」にチェックを入れます。インストール後にWindowsの「既定のアプリ」で `.unitypackage` を検索し、UnityPackageSecurityGuardを選択します。Windows側で選択するまでは既定アプリは切り替わりません。
+4. 関連付けたファイルをダブルクリックすると自動で簡易検査が始まります。Unityへの取り込みは行いません。
+
+元に戻すには、Windowsの「設定」→「アプリ」→「既定のアプリ」で元のアプリを選び直します。セットアップ版を削除する場合は、先に関連付けを戻し、Windowsの「インストールされているアプリ」または「アプリと機能」からアンインストールしてください。
+
+### 画面が開かない場合
+
+画面の表示には [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) が必要です。Windowsに入っていない場合はMicrosoft公式のEvergreen Runtimeを導入してください。単体版でもWebView2の利用データは `%LOCALAPPDATA%\UnityPackageSecurityGuard\WebView2` に作られます。不要になった場合はアプリを終了してから、この専用フォルダーを削除できます。
+
+### ブラウザ版を使う場合
 
 1. [ソースZIPをダウンロード](https://github.com/hatolife/UnityPackageSecurityGuard/archive/refs/heads/main.zip)します。WindowsではZIPを右クリックし、**「すべて展開」** を選びます。
 2. 展開したフォルダーの中にある `prototype` フォルダーを開きます。

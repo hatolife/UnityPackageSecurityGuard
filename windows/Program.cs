@@ -70,7 +70,7 @@ internal sealed class GuardWindow : Form
             browser.Settings.IsStatusBarEnabled = false;
             browser.NewWindowRequested += (_, e) => e.Handled = true;
             browser.NavigationStarting += (_, e) => e.Cancel = e.Uri != Home;
-            browser.DocumentTitleChanged += (_, _) => Text = browser.DocumentTitle + " — " + Product;
+            browser.DocumentTitleChanged += (_, _) => Text = browser.DocumentTitle;
             browser.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             browser.WebResourceRequested += (_, e) =>
             {
@@ -128,7 +128,6 @@ internal sealed class GuardWindow : Form
             decodeURIComponent(response.headers.get('X-Input-Name')));
           choose.disabled = false;
           await run(file);
-          document.title = result ? result.verdict + ' (' + result.assets.length + ')' : '未判定';
         }).catch(() => {
           choose.disabled = false;
           statusLine.textContent = '未判定　読み込めません。ファイルを選び直してください。';

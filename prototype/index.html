@@ -267,6 +267,7 @@ document.ondrop = e => {
   else {
     get('main').classList.remove('active');
     get('#activity').classList.add('error');
+    document.title = 'UnityPackageSecurityGuard | 簡易検査';
     panel.hidden = retry.hidden = true;
     statusLine.textContent = 'ファイルを1つ選択してください。';
   }
@@ -369,6 +370,7 @@ async function run(file) {
   if (!file || choose.disabled) return;
   get('main').classList.add('active');
   get('#activity').classList.remove('error');
+  document.title = 'UnityPackageSecurityGuard | 検査中';
   previous = file;
   result = rows = ordered = null;
   query.value = expected.value = '';
@@ -384,9 +386,11 @@ async function run(file) {
   statusLine.textContent = file.name + ' を検査中…';
   try {
     show(await inspect(file));
+    document.title = 'UnityPackageSecurityGuard | ' + result.verdict + ' (' + result.assets.length + ')';
     statusLine.textContent = file.name + '　全 ' + result.assets.length + ' 件';
   } catch (error) {
     get('#activity').classList.add('error');
+    document.title = 'UnityPackageSecurityGuard | 未判定';
     statusLine.textContent = '未判定　' + error.message;
   } finally {
     choose.disabled = retry.hidden = false;

@@ -30,3 +30,38 @@ jobs:
             dist/*.exe
             dist/*.txt
           if-no-files-found: error
+  release:
+    needs: package
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-windows]'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: dist
+      - name: Publish tested Windows files
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          tag="windows-$(date -u +%Y%m%d-%H%M%S)"
+          cat > ../notes.md <<'NOTES'
+          Windows 10/11 x64 用の簡易検査版です。どちらか一方の exe をダウンロードしてください。
+
+          - **UnityPackageSecurityGuard.exe** はインストール不要です。
+          - **UnityPackageSecurityGuard-Setup.exe** は現在のユーザー用です。関連付け候補への登録は初期OFFです。ONにした場合はWindowsの設定で既定アプリを選んでください。
+
+          Microsoft Edge WebView2 Runtime が必要です。.NETは同梱しています。コード署名はありません。各exeのSHA-256は SHA256SUMS.txt で確認できます。
+
+          簡易検査は安全を保証しません。判定は「注意」「未判定」のみで、Unityを自動起動しません。
+
+          [画面付きガイド](https://github.com/hatolife/UnityPackageSecurityGuard/blob/main/docs/usage.md)
+          NOTES
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
+            --title "Windows x64 試作版 • $tag" --notes-file ../notes.md \
+            UnityPackageSecurityGuard.exe UnityPackageSecurityGuard-Setup.exe SHA256SUMS.txt licenses.txt

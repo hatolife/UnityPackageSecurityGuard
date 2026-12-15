@@ -10,12 +10,18 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 **確認が必要な項目があれば「注意」、それ以外は「未判定」です。** C#の一部の記述、ファイル名、実行形式の先頭バイト、Unity設定などを確認します。コメントにも一致します。実行経路・依存関係・DLL内部の解析やUnityの起動は行いません。
 
-1. [GitHub Actions](https://github.com/hatolife/UnityPackageSecurityGuard/actions/workflows/check.yml) の成功した実行を開き、Artifacts の `prototype-windows-latest` をダウンロードします。ZIPを展開し、`UnityPackageSecurityGuard.html` を新しいEdgeまたはChromeで開きます。GitHubへのログインが必要で、保存期間は7日です。期限切れの場合は[ソースZIP](https://github.com/hatolife/UnityPackageSecurityGuard/archive/refs/heads/main.zip)を展開して `prototype/index.html` を開けます。
-2. ファイルを選択するか、画面に1つドロップします。「注意」のときは配布元を確認してください。
-3. C#本文を読めた件数と管理情報を確認できなかった件数を確認します。「詳細情報とファイル一覧」でパスや理由を検索できます。C#の記述はルールごとに最初の一致行を表示します。
-4. 配布元がSHA-256を公開していれば、詳細の照合欄に貼り付けます。不一致なら取り込みを保留してください。一致しても安全性は保証されず、判定は変わりません。
+### Windows 10/11 x64
 
-絞り込み中も保存・コピーするJSONには全項目のパスが含まれます。報告用メモはルールの版と番号だけです。照合欄への入力はどちらにも含まれません。
+[GitHub Releases からダウンロード](https://github.com/hatolife/UnityPackageSecurityGuard/releases) ・ [インストールと既定アプリの設定](docs/usage.md)
+
+- **UnityPackageSecurityGuard.exe** — 単体で起動できます。
+- **UnityPackageSecurityGuard-Setup.exe** — ユーザー別にインストールします。関連付けは初期OFFです。
+
+.NET同梱、Microsoft Edge WebView2 Runtimeが必要です。試作版はコード署名されていません。検査画面の「ファイルを選択」またはドラッグ＆ドロップで開始します。
+
+### ブラウザ版
+
+[ソースZIP](https://github.com/hatolife/UnityPackageSecurityGuard/archive/refs/heads/main.zip)を展開し、`prototype/index.html` をEdgeまたはChromeで開きます。
 
 ローカルHTMLを開けない開発環境では、リポジトリ直下で `python -m http.server 8000 --bind 127.0.0.1 -d prototype` を実行し、http://127.0.0.1:8000/ を開きます。
 
