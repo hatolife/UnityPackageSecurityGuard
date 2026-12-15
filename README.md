@@ -6,7 +6,7 @@ UnityPackageをUnityに取り込む前に検査する、VRChat利用者向けの
 
 ## 簡易検査の試作版
 
-[スクリーンショット付きの使い方ガイド](docs/usage.md)
+[はじめての方向けの使い方ガイド（画面付き）](docs/usage.md)
 
 **「問題未検出」は、対応するテキストとフォルダーだけで必須検査が完了した場合に限ります。** スクリプトやDLL、未対応の形式は「注意」、データの拡張子とWindows実行形式のヘッダーの矛盾は「危険」、中止・読み取り失敗は「未判定」です。いずれも安全を保証しません。
 
@@ -14,12 +14,24 @@ Windows版はRoslynによるC#の構文・呼び出し候補、PE・.NETのIL、
 
 ### Windows 10/11 x64
 
-[GitHub Releases からダウンロード](https://github.com/hatolife/UnityPackageSecurityGuard/releases) ・ [インストールと既定アプリの設定](docs/usage.md)
+[GitHub Releases からダウンロード](https://github.com/hatolife/UnityPackageSecurityGuard/releases)
 
 - **UnityPackageSecurityGuard-Portable-x64.zip** — 展開後、exeを直接起動します。
 - **UnityPackageSecurityGuard-Installer-x64.zip** — 展開後、MSIでユーザー別にインストールします。関連付けは初期OFFです。旧Setup.exe版は先にアンインストールしてください。
 
 .NET同梱、Microsoft Edge WebView2 Runtimeが必要です。Windowsのコード署名（Authenticode）は行っていません。検査画面の「ファイルを選択」またはドラッグ＆ドロップで開始します。
+
+#### ダブルクリックで検査する（インストーラー版）
+
+MSIの機能選択画面で「関連付け候補に登録」を有効にし、導入後にWindowsの「設定」→「アプリ」→「既定のアプリ」で `.unitypackage` にUnityPackageSecurityGuardを選択します。アンインストール前に元のアプリへ戻してください。
+
+#### Windows版のメニュー
+
+- **Unity連携** — 使用するUnity Editorの `Unity.exe` と自動起動を設定します（Unity Hubは不可）。関連付けなどのファイル引数で起動し、問題未検出の場合だけUnityで開くか確認します。Unity実機での動作は未検証です。
+- **更新を検証** — 展開した新しいMSIのビルド来歴証明を確認してから更新を開始します。標準の場所に導入したGitHub CLIが必要です。最新版かどうかは確認しません。
+- **非公開報告** — GitHubの受付状況を確認し、受付中の場合だけ報告フォームを開きます。検出漏れの詳細や購入素材は公開Issueに投稿しないでください。
+
+設定は `%LOCALAPPDATA%\UnityPackageSecurityGuard` に保存します。
 
 ### 配布元の確認（任意）
 
