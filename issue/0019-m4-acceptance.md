@@ -20,7 +20,16 @@
 
 - Windows配布版の実行ファイルで、合成29素材のCLIとGUIの判定・件数、元データ保持、破損入力の未判定を確認。詳細解析13項目、未解析19/30項目（部分解析と未解決の両方に数える項目あり）。破損入力の期待終了コード1と、試験全体の成功を区別する。
 
-- [Windows回帰](https://github.com/hatolife/UnityPackageSecurityGuard/actions/runs/49674767092) でインストール・関連付け候補・起動・削除、GUI/CLI、4成果物の来歴検証が成功。リリース処理はスキップ。基準PCでは [READMEの測定コマンド](../README.md#cliとテストnodejs-24) から `--quick` を外し、環境、3回の中央値、未解析・詳細解析件数、中止、別計測した子プロセス・画面のメモリを区別する。
+- [Windows回帰](https://github.com/hatolife/UnityPackageSecurityGuard/actions/runs/49676858144)（`9e02124`）でインストール・関連付け候補・起動・削除、GUI/CLI、[4成果物の来歴検証](https://github.com/hatolife/UnityPackageSecurityGuard/attestations/81936578)が成功。リリース処理はスキップ。
+- 同じ実行で `--windows` と `--quick` を指定した合成計測は検出漏れ0/24、誤検出0/5、未解析19/30、詳細解析13。Windows Server 2025 Datacenter（EPYC 9V74、4 vCPU、16,379 MiB、Node 24.24.0）での参考値。時間は3回の中央値、メモリはNode本体のみで解析子プロセス・画面を含まない。
+
+| 合成入力 | 時間 | ピーク | 中止 |
+| --- | ---: | ---: | ---: |
+| テキスト1,000件 | 81 ms | 48 MiB | 1 ms |
+| C# 6件（全件詳細解析） | 2,190 ms | 43 MiB | 1 ms |
+| データ16 MiB | 142 ms | 89 MiB | 2 ms |
+
+基準PCでは [READMEの測定コマンド](../README.md#cliとテストnodejs-24) から `--quick` を外し、環境、3回の中央値、未解析・詳細解析件数、中止、別計測した子プロセス・画面のメモリを区別する。
 
 ## 実機で残る確認
 
