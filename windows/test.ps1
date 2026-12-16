@@ -179,12 +179,7 @@ if ($Stage -eq 'Update') {
     # without redistributing anything or downloading a previous release.
     & ./obj/tools/wix.exe build windows/Setup.wxs -arch x64 -culture ja-JP -ext WixToolset.UI.wixext -d "BuildVersion=$prior" -o $old
     if ($LASTEXITCODE) { throw 'Prior version fixture build failed' }
-    function Assert-Version([string]$expected) {
-        $rows = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-            Where-Object { $_.DisplayName -eq $name })
-        if ($rows.Count -ne 1 -or $rows[0].DisplayVersion -ne $expected) {
-            throw "Expected one installed version: $expected"
-        }
+    function Assert-Installed {
         if (!(Test-Path $exe) -or !(Test-Path $service) -or
             (Get-FileHash $exe).Hash -ne (Get-FileHash $portable).Hash) {
             throw 'Upgrade changed installed file or lost the selected OpenWith feature'
@@ -193,11 +188,11 @@ if ($Stage -eq 'Update') {
     $verified = $msi
     $msi = $old
     Run-Msi '/i' 'ADDLOCAL=Core,OpenWith'
-    Assert-Version $prior
+    Assert-Installed
     $msi = $verified
     dotnet run --project tests/windows/Acceptance.csproj --configuration Release
     if ($LASTEXITCODE) { throw 'Verified update and notification acceptance failed' }
-    Assert-Version $current
+    Assert-Installed
     Test-Window '' '簡易検査'
     Run-Msi '/x'
     if ((Test-Path $exe) -or (Test-Path $service)) { throw 'Upgrade cleanup failed' }

@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using System.Text;
 using Result = UpdateInstaller.Outcome;
 
 // This harness is never shipped and has no production command-line switch.
@@ -9,6 +11,33 @@ internal static class Acceptance
     static void Require(bool ok, string reason)
     {
         if (!ok) throw new InvalidOperationException(reason);
+    }
+
+    // Per-user MSI registration need not create a conventional HKCU Uninstall key.
+    // Ask Windows Installer for the installed product family rather than inferring from ARP.
+    [DllImport("msi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern uint MsiEnumRelatedProductsW(string upgradeCode, uint reserved, uint index, StringBuilder product);
+
+    [DllImport("msi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern uint MsiGetProductInfoW(string product, string property, StringBuilder value, ref uint size);
+
+    static string CheckVersion(int number)
+    {
+        const string family = "{4BE79E51-8629-4DDE-9333-1D4BB6D81BEC}";
+        const uint NoMoreItems = 259;
+        var code = new StringBuilder(39);
+        Require(MsiEnumRelatedProductsW(family, 0, 0, code) == 0, "Installed product not found");
+        Require(MsiEnumRelatedProductsW(family, 0, 1, new StringBuilder(39)) == NoMoreItems,
+            "Unexpected extra installed product");
+        uint length = 64;
+        var version = new StringBuilder((int)length);
+        Require(MsiGetProductInfoW(code.ToString(), "VersionString", version, ref length) == 0,
+            "Cannot read the installed MSI version");
+        var found = Version.Parse(version.ToString());
+        Require(found.Major == 0 && found.Minor == 0 && found.Build == number && found.Revision <= 0,
+            $"Installed version {found}, expected 0.0.{number}");
+        Console.WriteLine($"Windows Installer reports exactly one product at version {found}");
+        return code.ToString();
     }
 
     static void CheckCommands(string msi)
@@ -85,7 +114,10 @@ internal static class Acceptance
             "Installer", "UnityPackageSecurityGuard.msi"));
         CheckCommands(msi);
         TestNotice();
+        int number = int.Parse(Environment.GetEnvironmentVariable("GITHUB_RUN_NUMBER")!);
+        string previous = CheckVersion(number - 1);
         Upgrade(msi);
+        Require(CheckVersion(number) != previous, "Expected a major upgrade with a new product code");
         return 0;
     }
 }
