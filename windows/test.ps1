@@ -52,6 +52,11 @@ function Test-Window([string]$arguments, [string]$title) {
             $process.Refresh()
             if ($process.HasExited) { throw "Application exited $($process.ExitCode)" }
             if ($process.MainWindowTitle.Contains($title)) {
+                if ($Stage -eq 'Cli') {
+                    $peak = $process.PeakWorkingSet64
+                    if ($peak -le 0) { throw 'GUI peak memory unavailable' }
+                    if ($peak -gt $script:guiPeak) { $script:guiPeak = $peak }
+                }
                 Write-Host "Window OK $($process.MainWindowTitle)"
                 return
             }
@@ -123,8 +128,10 @@ $broken = Join-Path $examples '破損.unitypackage'
 [IO.File]::WriteAllBytes($broken, [byte[]](1,2,3))
 $bad = node prototype/cli.js --windows $portable $broken | ConvertFrom-Json
 if ($LASTEXITCODE -ne 1 -or $bad.complete -ne $false -or $bad.verdict -ne '未判定') { throw 'Invalid input was accepted' }
+$script:guiPeak = 0
 Test-Window ('"' + $broken + '"') '未判定'
-$assets = $incomplete = $reviewed = 0
+$script:guiPeak = 0
+$assets = $incomplete = $reviewed = $failedReviews = 0
 foreach ($case in $cases) {
     $file = Join-Path $examples ($case.name + '.unitypackage')
     $before = (Get-FileHash $file).Hash
@@ -146,12 +153,28 @@ foreach ($case in $cases) {
     $assets += $result.assets.Count
     $incomplete += $result.inspection.incomplete
     $reviewed += $result.inspection.detailed
+    # These two inert PE headers intentionally contain no loadable image.
+    if ($result.inspection.failed -and $case.name -notin 'disguised-pe','native-plugin') {
+        throw 'Unexpected detailed analysis failure'
+    }
+    $failedReviews += $result.inspection.failed
     Write-Host "Checking $($case.name)"
     Test-Window ('"' + $file + '"') "$($result.verdict) ($($result.assets.Count))"
     if ((Get-FileHash $file).Hash -ne $before) { throw 'Input changed' }
 }
 if (!$reviewed) { throw 'No integrated Windows analysis completed' }
 Write-Host "$($cases.Count) Windows GUI/CLI matches; incomplete: $incomplete/$assets, detailed: $reviewed"
+# Cross-check the private scoring mode only against synthetic examples. Do not upload real files.
+$aggregate = node prototype/measure.js --local $examples --windows $portable | ConvertFrom-Json
+$scoreExit = $LASTEXITCODE
+$expectedExit = if ($failedReviews) { 3 } else { 0 }
+if ($scoreExit -ne $expectedExit -or $aggregate.failed -ne $failedReviews -or
+    $aggregate.analysis -ne 'windows' -or $aggregate.samples -ne $cases.Count -or
+    $aggregate.assets -ne $assets -or $aggregate.incomplete -ne $incomplete -or $aggregate.detailed -ne $reviewed -or
+    $aggregate.missed -ne 0 -or $aggregate.extra -ne 0 -or $aggregate.wrongVerdict -ne 0 -or $script:guiPeak -le 0) {
+    throw 'Private Windows scoring differs from the verified corpus'
+}
+Write-Host "Local scoring matched; $failedReviews incomplete PE reviews; maximum single GUI process peak working set: $script:guiPeak bytes (no child processes)"
 # A Windows runner is a smoke test, not the reference PC. Never publish local paths or source samples.
 $stats = node prototype/measure.js --windows $portable --quick | ConvertFrom-Json
 if ($LASTEXITCODE -or $stats.environment.analysis -ne 'windows' -or $stats.environment.peakScope -ne 'node-only' -or

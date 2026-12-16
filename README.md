@@ -73,7 +73,10 @@ Windowsの詳細解析を併用する場合は、来歴を確認した本アプ�
 $exe = "$env:LOCALAPPDATA\Programs\UnityPackageSecurityGuard\UnityPackageSecurityGuard.exe"
 node prototype/cli.js --windows $exe sample.unitypackage
 node prototype/measure.js --windows $exe --quick
+node prototype/measure.js --windows $exe --local samples
 ```
+
+許諾のある手元素材はリポジトリ外の専用フォルダーに置き、`--export` の `expected.json` と同じ書式で期待結果を用意します。`name` は拡張子なしのファイル名、`clean` は懸念の有無（懸念なしなら `true`）、`expect` は必須所見のIDです。両区分を含む2～256件を指定してください。`--local フォルダー` は対象を列挙・送信せず、件数と率だけを返します。終了コードは一致0、測定不能1、差異あり2、差異はなくても詳細解析失敗があれば3。実素材の許容値とは別です。
 
 JSONの `schema: 2` は判定・対象パス・所見・検査範囲と、所見ごとの確信度・実行条件・影響範囲・解析の限界（`ruleInfo`）を返します。終了コード0は検査終了（注意・危険を含む）、1は失敗、130は中止です。CIで許可を判断する場合は終了コードだけでなく、`complete` と `verdict` の両方を確認してください。
 

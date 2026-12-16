@@ -1,5 +1,5 @@
 'use strict';
-// node prototype/measure.js [--quick] [--windows EXE] | --export DIR
+// node prototype/measure.js [--quick | --local DIR] [--windows EXE] | --export DIR
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -55,11 +55,17 @@ function child(file, cancelAfter, exe) {
 }
 
 // Rates use samples for misses and false alarms, and assets for incomplete analysis.
-async function accuracy(review = null) {
+async function accuracy(review = null, samples = cases) {
+  const seen = new Set();
   const missed = [], extra = [], wrongVerdict = [];
-  let risky = 0, clean = 0, assets = 0, incomplete = 0, detailed = 0;
-  for (const item of cases) {
-    const report = await inventory(new Blob([item.data()]), undefined, null, review);
+  let risky = 0, clean = 0, assets = 0, incomplete = 0, detailed = 0, failed = 0;
+  for (const item of samples) {
+    const blob = item.file ? await fs.openAsBlob(item.file) : new Blob([item.data()]);
+    const report = await inventory(blob, undefined, null, review);
+    if (item.file) {
+      if (!report.assets.length || seen.has(report.sha256)) throw Error();
+      seen.add(report.sha256);
+    }
     const ids = report.assets.flatMap(a => a.findings.map(f => f.id));
     const required = [...item.expect, ...(review ? item.windowsExpect ?? [] : [])];
     if (report.verdict !== item.verdict) wrongVerdict.push(item.name);
@@ -74,10 +80,59 @@ async function accuracy(review = null) {
     assets += report.assets.length;
     incomplete += report.inspection.incomplete;
     detailed += report.inspection.detailed;
+    failed += report.inspection.failed;
   }
   if (!risky || !clean || !assets || (review && !detailed)) throw Error('測定に必要な検査結果がありません。');
   return {missRate:missed.length / risky, missed, risky, falseAlarmRate:extra.length / clean, extra, clean,
-    incompleteRate:incomplete / assets, incomplete, assets, detailed, wrongVerdict};
+    incompleteRate:incomplete / assets, incomplete, assets, detailed, failed, wrongVerdict};
+}
+
+// An operator-prepared set lives outside the repository. Never enumerate the folder,
+// accept paths from the manifest, or print names, findings, paths, or content hashes.
+function localCases(dir, windows) {
+  if (!dir || /^[\\/]{2}/u.test(dir)) throw Error();
+  const root = fs.realpathSync(dir);
+  function leaf(name, limit) {
+    const file = path.join(root, name);
+    const info = fs.lstatSync(file);
+    if (!info.isFile() || info.nlink !== 1 || !info.size || info.size > limit ||
+        path.dirname(fs.realpathSync(file)) !== root) throw Error();
+    return file;
+  }
+  const bytes = fs.readFileSync(leaf('expected.json', MiB));
+  const list = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+  if (!Array.isArray(list) || list.length < 2 || list.length > 256) throw Error();
+  const names = new Set();
+  const keys = ['name','clean','verdict','expect','windowsExpect','allow'];
+  const rules = value => Array.isArray(value) && value.length <= 256 &&
+    value.every(id => typeof id === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/u.test(id));
+  return list.map(item => {
+    if (!item || Object.keys(item).some(k => !keys.includes(k)) ||
+        typeof item.name !== 'string' || !/^[\p{L}\p{N}_-][\p{L}\p{N}\p{M}_. -]{0,119}$/u.test(item.name) ||
+        /[. ]$/u.test(item.name) || /^(?:con|prn|aux|nul|(?:com|lpt)[0-9¹²³]) *(?:\.|$)/iu.test(item.name) ||
+        typeof item.clean !== 'boolean' || !['問題未検出','注意','危険'].includes(item.verdict) ||
+        !rules(item.expect) || !rules(item.windowsExpect ?? []) || !rules(item.allow ?? []) ||
+        (!item.clean && !item.expect.length && !(windows && item.windowsExpect?.length))) throw Error();
+    const key = item.name.normalize('NFC').toLowerCase();
+    if (names.has(key)) throw Error();
+    names.add(key);
+    return {...item, file:leaf(item.name + '.unitypackage', 128 * MiB)};
+  });
+}
+
+async function localAccuracy(dir, review) {
+  try {
+    const samples = localCases(dir, !!review);
+    const result = await accuracy(review, samples);
+    // Only aggregate counters and rates leave the local scoring loop.
+    const {missed, extra, wrongVerdict, ...counts} = result;
+    console.log(JSON.stringify({analysis:review ? 'windows' : 'portable', samples:samples.length,
+      ...counts, missed:missed.length, extra:extra.length, wrongVerdict:wrongVerdict.length}, null, 2));
+    if (missed.length || extra.length || wrongVerdict.length) process.exitCode = 2;
+    else if (counts.failed) process.exitCode = 3;
+  } catch {
+    throw Error('手元素材を集計できません。期待結果・入力形式・両区分の件数・解析の完了を確認してください。');
+  }
 }
 
 async function main() {
@@ -99,10 +154,11 @@ async function main() {
     args.splice(flag, 2);
   }
   const review = exe ? analyzer(exe, new AbortController().signal) : null;
+  if (args[0] === '--local' && args.length === 2) return localAccuracy(args[1], review);
   if (args[0] === '--one' && args.length === 3)
     return console.log(JSON.stringify(await one(args[1], args[2] ? Number(args[2]) : undefined, exe)));
   if (args.length && !(args.length === 1 && args[0] === '--quick'))
-    throw Error('node prototype/measure.js [--quick] [--windows EXE] または --export DIR');
+    throw Error('node prototype/measure.js [--quick | --local DIR] [--windows EXE] または --export DIR');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'upsg-measure-'));
   try {
     const performanceResults = {};
