@@ -1,5 +1,5 @@
 # Each stage is a separate CI step so a stalled stage can be identified.
-param([Parameter(Mandatory)][ValidateSet('Install','Window','Uninstall','Review','Cli')][string]$Stage)
+param([Parameter(Mandatory)][ValidateSet('Install','Window','Uninstall','Review','Cli','Update')][string]$Stage)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 $name = 'UnityPackageSecurityGuard'
@@ -160,4 +160,46 @@ if ($LASTEXITCODE -or $stats.environment.analysis -ne 'windows' -or $stats.envir
     throw 'Windows benchmark differs from the verified corpus'
 }
 $stats | ConvertTo-Json -Depth 6
+}
+
+# The earlier workflow step checked the signed provenance on the exact main commit.
+# Keep this disposable fixture off end-user machines and out of release archives.
+if ($Stage -eq 'Update') {
+    if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+        $env:GITHUB_REPOSITORY -ne 'hatolife/UnityPackageSecurityGuard' -or
+        $env:VERIFIED_MSI_SHA256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+        (Get-FileHash -Algorithm SHA256 $msi).Hash -ne $env:VERIFIED_MSI_SHA256) {
+        throw 'Hosted runner and verified MSI required'
+    }
+    if ((Test-Path $exe) -or (Test-Path $service)) { throw 'Expected clean profile' }
+    $old = Join-Path $env:RUNNER_TEMP 'prior-version.msi'
+    $prior = "0.0.$([int]$env:GITHUB_RUN_NUMBER - 1)"
+    $current = "0.0.$env:GITHUB_RUN_NUMBER"
+    # Same executable, older synthetic product version: exercises real WiX major upgrades
+    # without redistributing anything or downloading a previous release.
+    & ./obj/tools/wix.exe build windows/Setup.wxs -arch x64 -culture ja-JP -ext WixToolset.UI.wixext -d "BuildVersion=$prior" -o $old
+    if ($LASTEXITCODE) { throw 'Prior version fixture build failed' }
+    function Assert-Version([string]$expected) {
+        $rows = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object { $_.DisplayName -eq $name })
+        if ($rows.Count -ne 1 -or $rows[0].DisplayVersion -ne $expected) {
+            throw "Expected one installed version: $expected"
+        }
+        if (!(Test-Path $exe) -or !(Test-Path $service) -or
+            (Get-FileHash $exe).Hash -ne (Get-FileHash $portable).Hash) {
+            throw 'Upgrade changed installed file or lost the selected OpenWith feature'
+        }
+    }
+    $verified = $msi
+    $msi = $old
+    Run-Msi '/i' 'ADDLOCAL=Core,OpenWith'
+    Assert-Version $prior
+    $msi = $verified
+    dotnet run --project tests/windows/Acceptance.csproj --configuration Release
+    if ($LASTEXITCODE) { throw 'Verified update and notification acceptance failed' }
+    Assert-Version $current
+    Test-Window '' '簡易検査'
+    Run-Msi '/x'
+    if ((Test-Path $exe) -or (Test-Path $service)) { throw 'Upgrade cleanup failed' }
+    Write-Host "Checked per-user upgrade $prior to $current, feature migration, launch and removal"
 }

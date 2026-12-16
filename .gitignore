@@ -1,5 +1,7 @@
 /windows/bin/
 /windows/obj/
+/tests/windows/bin/
+/tests/windows/obj/
 /windows/licenses.txt
 /dist/
 /UnityPackageSecurityGuard.html

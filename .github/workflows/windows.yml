@@ -2,7 +2,7 @@ name: Windows ZIP packages
 on:
   push:
     branches: [main]
-    paths: ['windows/**', 'prototype/**', '.github/workflows/windows.yml']
+    paths: ['windows/**', 'tests/windows/**', 'prototype/**', '.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,6 +46,7 @@ jobs:
             dist/UnityPackageSecurityGuard-Portable-x64.zip
             dist/UnityPackageSecurityGuard-Installer-x64.zip
       - name: Verify build provenance
+        id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -54,6 +55,12 @@ jobs:
               gh attestation verify $file --repo "$env:GITHUB_REPOSITORY" --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/windows.yml" --source-ref refs/heads/main --source-digest "$env:GITHUB_SHA" --deny-self-hosted-runners
               if ($LASTEXITCODE) { throw "Attestation verification failed: $file" }
           }
+          "msi_sha256=$((Get-FileHash -Algorithm SHA256 dist/UnityPackageSecurityGuard.msi).Hash)" >> $env:GITHUB_OUTPUT
+      - name: Upgrade to verified MSI and exercise Windows notifications
+        env:
+          VERIFIED_MSI_SHA256: ${{ steps.provenance.outputs.msi_sha256 }}
+        run: ./windows/test.ps1 -Stage Update
+        timeout-minutes: 4
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

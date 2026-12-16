@@ -178,11 +178,8 @@ internal sealed partial class GuardWindow
             using var process = Process.Start(info) ?? throw new InvalidOperationException("Unityを起動できません。");
             launching = true;
             Hide();
-            using var icon = new NotifyIcon { Icon=SystemIcons.Information, Text=Product, Visible=true };
-            icon.ShowBalloonTip(4000, Product, "Unityにファイルを渡しました。取り込みはUnityで確認してください。", ToolTipIcon.Info);
-            await process.WaitForExitAsync();
+            await HandoffNotice.WhileRunning(process);
             launching = false;
-            if (process.ExitCode != 0) throw new InvalidOperationException("Unityが異常終了しました。");
             Close();
         }
         catch (Exception ex)
