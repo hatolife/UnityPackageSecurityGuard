@@ -21,14 +21,15 @@
 
 - Windows配布版の実行ファイルで、合成29素材のCLIとGUIの判定・件数、元データ保持、破損入力の未判定を確認。詳細解析13項目、未解析19/30項目（部分解析と未解決の両方に数える項目あり）。破損入力の期待終了コード1と、試験全体の成功を区別する。
 
-- [Windows回帰](https://github.com/hatolife/UnityPackageSecurityGuard/actions/runs/49676858144)（`9e02124`）でインストール・関連付け候補・起動・削除、GUI/CLI、[4成果物の来歴検証](https://github.com/hatolife/UnityPackageSecurityGuard/attestations/81936578)が成功。リリース処理はスキップ。
-- 同じ実行で `--windows` と `--quick` を指定した合成計測は検出漏れ0/24、誤検出0/5、未解析19/30、詳細解析13。Windows Server 2025 Datacenter（EPYC 9V74、4 vCPU、16,379 MiB、Node 24.24.0）での参考値。時間は3回の中央値、メモリはNode本体のみで解析子プロセス・画面を含まない。
+- [Windows回帰](https://github.com/hatolife/UnityPackageSecurityGuard/actions/runs/49693287915)（`65e85f8`）でインストール・関連付け候補・起動・削除、GUI/CLI、[4成果物の来歴検証](https://github.com/hatolife/UnityPackageSecurityGuard/attestations/81975471)が成功。リリース処理はスキップ。
+- 同じEXEで用意した旧版MSI（0.0.20）から来歴検証済みの0.0.21へ実際に更新し、関連付け候補の設定維持、更新後の起動と削除を確認。更新中止・再起動要求・失敗は終了コードの分類を試験。通知APIの呼び出しと即時終了後のアイコン維持も確認。公開経路での取得、対話操作と通知の視認は未確認。
+- 同じ実行で `--windows` と `--quick` を指定した合成計測は検出漏れ0/24、誤検出0/5、未解析19/30、詳細解析13。Windows Server 2025 Datacenter（EPYC 9V45、4 vCPU、16,379 MiB、Node 24.23.0）での参考値。時間は3回の中央値、メモリはNode本体のみで解析子プロセス・画面を含まない。
 
 | 合成入力 | 時間 | ピーク | 中止 |
 | --- | ---: | ---: | ---: |
-| テキスト1,000件 | 81 ms | 48 MiB | 1 ms |
-| C# 6件（全件詳細解析） | 2,190 ms | 43 MiB | 1 ms |
-| データ16 MiB | 142 ms | 89 MiB | 2 ms |
+| テキスト1,000件 | 64 ms | 48 MiB | 1 ms |
+| C# 6件（全件詳細解析） | 1,744 ms | 44 MiB | 1 ms |
+| データ16 MiB | 100 ms | 89 MiB | 1 ms |
 
 基準PCでは [READMEの測定コマンド](../README.md#cliとテストnodejs-24) から `--quick` を外し、環境、3回の中央値、未解析・詳細解析件数、中止、別計測した子プロセス・画面のメモリを区別する。
 
